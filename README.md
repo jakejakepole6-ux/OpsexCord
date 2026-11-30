@@ -98,5 +98,6 @@ The installer is created in the `dist` folder.
 | `plugins` | Plugins that load automatically (NitroShield, Ambience, AI Assistant, Secure Chat, Writing Assistant and more) |
 | `public` | The theme and the scripts injected into Discord |
 
+# ⚠️ OUTDATED VIDEO: MOST NEW FEATURES WON'T SHOW HERE ⚠️
 https://github.com/user-attachments/assets/2bba2a8c-ffe3-42ea-a20a-cf56a5011b5f
 
