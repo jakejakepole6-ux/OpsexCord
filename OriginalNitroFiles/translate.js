@@ -134,15 +134,16 @@ function initTranslate({ fromDiscord }) {
     if (!text.trim()) return { ok: false, error: "Nothing to translate." };
     const first = req.provider === "deepl" ? "deepl" : "google";
     const r = { text, to };
+    const same = (out) => out.src && base(out.src) === base(to);
     try {
       const out = await run1(first, r);
-      return { ok: true, text: out.text, src: out.src, via: first };
+      return { ok: true, text: same(out) ? text : out.text, src: out.src, via: first, same: same(out) };
     } catch (err) {
       const second = first === "deepl" && req.fallback ? "google" : null;
       if (second) {
         try {
           const out = await run1(second, r);
-          return { ok: true, text: out.text, src: out.src, via: second, fellBack: true };
+          return { ok: true, text: same(out) ? text : out.text, src: out.src, via: second, fellBack: true, same: same(out) };
         } catch {}
       }
       return { ok: false, error: String(err.message || err), retryAfter: err.retryAfter || 0 };

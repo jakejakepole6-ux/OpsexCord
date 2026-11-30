@@ -83,6 +83,13 @@ function prepText(raw) {
     .replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 const letterCount = (s) => (s.match(/\p{L}/gu) || []).length;
+const SLANG = new Set(("finna tryna gonna wanna gotta bouta ion ts pmo lowkey highkey deadass bussin cap nocap fax dead ded lol lool lul lel lmao lmfao lmaoo rofl roflmao wym wdym idk idc ikr ty thx tysm tyvm np ok okay okk k kk ye yea yeah yep yup nah naw nope bruh bro bru fr frfr ngl tbh imo imho smh omg omfg wtf wth btw brb gg ggs gn gm gnight hbu wbu hru wyd wya ily ilysm ilu xd xdd lmk irl dm dms pls plz ffs istg ong icl rn af asf mb sus w l ez gl hf glhf ttyl jk ig iirc afaik yw ofc cya ayo ayoo oof rip lfg nvm fyi tf dawg fam ya u ur r im dont hm hmm hmmm mhm uh um uhh ahh ah oh ooh ohh yo sup wsg wsp wassup hey hi hii hiii hello bye byee goat ty4 tyy thank thanks").split(" "));
+const LAUGH = /^(a?(ha|he|hi|ja|je|ji|ka|ke|ha)+h?|k{3,}|w{2,}|x+d+|(lo)+l+|l+m+a+o+|a+w+|o+k+|n+o+|y+e+s+|g+g+|r+s+(r+s+)*|h+u+e+(h+u+e+)*|j+s+j+s+[js]*|5{3,}|x+)$/i;
+const onlySlang = (text) => {
+  const toks = String(text || "").toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
+  if (!toks.length) return true;
+  return toks.every((t) => SLANG.has(t.replace(/'/g, "")) || LAUGH.test(t) || /^\p{N}+$/u.test(t));
+};
 
 const keyHit = (e, id, def) => {
   const K = window.OPSEC_KEYS;
@@ -99,12 +106,79 @@ const keyHit = (e, id, def) => {
 };
 const keyLabel = (id, def) => (window.OPSEC_KEYS && window.OPSEC_KEYS.label && window.OPSEC_KEYS.label(id)) || def;
 
+function visibleBox() {
+  for (const box of document.querySelectorAll('form [class*="channelTextArea"]')) {
+    const r = box.getBoundingClientRect();
+    if (r.width < 60 || r.height < 16 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+    const x = Math.min(innerWidth - 2, Math.max(1, r.left + r.width / 2)), y = Math.min(innerHeight - 2, Math.max(1, r.top + Math.min(r.height / 2, 22)));
+    const hit = document.elementFromPoint(x, y);
+    if (!hit) continue;
+    const form = box.closest("form");
+    if (box.contains(hit) || (form && form.contains(hit)) || hit.closest('[id^="opx-"],[class*="autocomplete"]')) return box;
+  }
+  return null;
+}
+function followBox(place, btnOf) {
+  let raf = 0, watched = null, first = true;
+  const kick = () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0; place();
+      const b = btnOf();
+      if (first && b && b.getClientRects().length) { first = false; requestAnimationFrame(() => b.setAttribute("data-glide", "")); }
+    });
+  };
+  const ro = new ResizeObserver(kick);
+  const watch = () => {
+    const f = document.querySelector('form [class*="channelTextArea"]');
+    if (f !== watched) { if (watched) ro.unobserve(watched); watched = f; if (f) ro.observe(f); kick(); }
+  };
+  addEventListener("resize", kick);
+  const iv = setInterval(() => { watch(); kick(); }, 600);
+  watch();
+  return () => { ro.disconnect(); clearInterval(iv); removeEventListener("resize", kick); cancelAnimationFrame(raf); };
+}
+const TR_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.87 15.07 10.33 12.56l.03-.03A17.52 17.52 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04ZM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12Zm-2.62 7 1.62-4.33L19.12 17h-3.24Z"/></svg>';
+
 const CSS = `
 .opx-tr{margin:2px 0 4px;padding:4px 10px;border-left:3px solid #7c5cff;background:rgba(124,92,255,.09);border-radius:0 6px 6px 0;
   font-size:.95em;line-height:1.35;color:var(--text-normal,#dbdee1);white-space:pre-wrap;word-break:break-word;user-select:text;}
 .opx-tr .opx-meta{display:block;font-size:11px;opacity:.65;margin-bottom:1px;}
 .opx-tr .opx-flip{all:unset;cursor:pointer;text-decoration:underline;margin-left:8px;}
 .opx-hide{display:none !important;}
+#opx-tr-btn{position:fixed;z-index:999;display:none;align-items:center;justify-content:center;gap:6px;height:30px;min-width:30px;padding:0 8px;box-sizing:border-box;border-radius:8px;cursor:pointer;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#b5bac1;font:600 12.5px "gg sans","Segoe UI",sans-serif;transition:background .15s,color .15s,border-color .15s;}
+#opx-tr-btn.show{display:flex;}
+#opx-tr-btn:hover{background:rgba(255,255,255,.14);color:#fff;}
+#opx-tr-btn.on{background:rgba(124,92,255,.18);border-color:rgba(124,92,255,.6);color:#c9b8ff;}
+#opx-tr-btn svg{width:16px;height:16px;}
+#opx-tr-btn[data-glide]{transition:top .34s cubic-bezier(.34,1.42,.64,1),left .26s cubic-bezier(.2,.9,.3,1),background .15s,color .15s,border-color .15s;will-change:top}
+#opx-tr-pop{position:fixed;z-index:1001;display:none;width:330px;max-height:min(520px,70vh);overflow:auto;padding:14px;box-sizing:border-box;border-radius:14px;background:#0b0b0d;border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 18px 50px rgba(0,0,0,.6);color:#e4e4e7;font:14px/1.4 "gg sans","Segoe UI",system-ui,sans-serif;animation:opx-trp-in .14s ease-out}
+#opx-tr-pop.on{display:block}
+@keyframes opx-trp-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#opx-tr-pop *{box-sizing:border-box}
+#opx-tr-pop::-webkit-scrollbar{width:8px}#opx-tr-pop::-webkit-scrollbar-thumb{background:#2a2a30;border-radius:8px}
+#opx-tr-pop .hd{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:15px;color:#fff;margin-bottom:12px}
+#opx-tr-pop .lb{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#71717a;margin:12px 0 7px}
+#opx-tr-pop .sw{position:relative;width:38px;height:22px;border-radius:99px;background:#2a2a30;cursor:pointer;flex:none;border:0;padding:0}
+#opx-tr-pop .sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#8b8b94;transition:.15s}
+#opx-tr-pop .sw.on{background:#fff}#opx-tr-pop .sw.on::after{left:19px;background:#000}
+#opx-tr-pop .pick{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:10px;background:#151518;border:1px solid #26262c;cursor:pointer;font-weight:600;color:#fff}
+#opx-tr-pop .pick:hover{border-color:#3a3a42}
+#opx-tr-pop .pick i{width:7px;height:7px;border-right:2px solid #8b8b94;border-bottom:2px solid #8b8b94;transform:rotate(45deg) translateY(-2px)}
+#opx-tr-pop .row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;color:#c4c4cc;font-size:13px}
+#opx-tr-pop .seg{display:flex;gap:3px;background:#151518;border:1px solid #232328;border-radius:10px;padding:3px}
+#opx-tr-pop .seg button{all:unset;flex:1;text-align:center;cursor:pointer;padding:6px 4px;border-radius:7px;color:#a1a1aa;font-weight:600;font-size:12.5px;white-space:nowrap}
+#opx-tr-pop .seg button.on{background:#fff;color:#000}
+#opx-tr-pop .list{margin-top:8px;border:1px solid #232328;border-radius:10px;background:#101013;padding:6px}
+#opx-tr-pop .list input{width:100%;background:#151518;border:1px solid #26262c;border-radius:8px;padding:7px 10px;color:#fff;font:inherit;outline:none;margin-bottom:6px}
+#opx-tr-pop .list input:focus{border-color:#fff}
+#opx-tr-pop .langs{display:grid;grid-template-columns:1fr 1fr;gap:3px;max-height:180px;overflow:auto}
+#opx-tr-pop .langs button{all:unset;cursor:pointer;padding:6px 9px;border-radius:7px;color:#d4d4d8;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#opx-tr-pop .langs button:hover{background:#1c1c21;color:#fff}
+#opx-tr-pop .langs button.on{background:#27272c;color:#fff;font-weight:700}
+#opx-tr-pop .ft{margin-top:12px;color:#71717a;font-size:12px}
 #opx-tr-diag{position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);font:14px/1.45 "gg sans","Segoe UI",system-ui,sans-serif;}
 #opx-tr-diag .card{width:min(520px,92vw);padding:18px 20px;border-radius:12px;background:#17181d;color:#f4f4f5;border:1px solid rgba(255,255,255,.12);box-shadow:0 16px 50px rgba(0,0,0,.6);}
 #opx-tr-diag h3{margin:0 0 10px;font-size:17px;} #opx-tr-diag .row{padding:6px 10px;margin-bottom:6px;border-radius:7px;background:rgba(255,255,255,.05);}
@@ -129,6 +203,7 @@ module.exports = class Translator {
     this.active = 0;
     this.waiting = [];
     this.pauseUntil = 0;
+    this.lastLang = {};
   }
 
   save() { BdApi.Data.save(NAME, "settings", this.s); }
@@ -158,8 +233,20 @@ module.exports = class Translator {
     this.observer.observe(document.body, { childList: true, subtree: true });
     this.patchSend();
 
+    this.btn = document.createElement("div");
+    this.btn.id = "opx-tr-btn";
+    this.btn.onclick = () => (this.pop.classList.contains("on") ? this.closePop() : this.openPop());
+    this.pop = document.createElement("div");
+    this.pop.id = "opx-tr-pop";
+    for (const t of ["keydown", "keyup", "keypress"]) this.pop.addEventListener(t, (e) => { e.stopPropagation(); if (t === "keydown" && e.key === "Escape") this.closePop(); });
+    this.outside = (e) => { if (this.pop.classList.contains("on") && !this.pop.contains(e.target) && !this.btn.contains(e.target)) this.closePop(); };
+    document.addEventListener("mousedown", this.outside, true);
+    document.body.append(this.btn, this.pop);
+    this.drawBtn();
+    this.unfollow = followBox(() => this.placeBtn(), () => this.btn);
     this.keyH = (e) => {
-      if (keyHit(e, "trChannelKey", "Control+Alt+Y")) { e.preventDefault(); this.toggleChannel(); }
+      if (keyHit(e, "trToggleKey", "Control+Alt+X")) { e.preventDefault(); this.setEnabled(!this.s.enabled); }
+      else if (keyHit(e, "trChannelKey", "Control+Alt+Y")) { e.preventDefault(); this.toggleChannel(); }
       else if (keyHit(e, "trSendKey", "Control+Alt+O")) { e.preventDefault(); this.toggleOutgoing(); }
     };
     this.clickH = (e) => this.onClick(e);
@@ -179,6 +266,10 @@ module.exports = class Translator {
   }
 
   stop() {
+    this.unfollow?.();
+    if (this.outside) document.removeEventListener("mousedown", this.outside, true);
+    this.btn?.remove(); this.btn = null;
+    this.pop?.remove(); this.pop = null;
     this.observer?.disconnect();
     if (this.keyH) document.removeEventListener("keydown", this.keyH, true);
     if (this.clickH) document.removeEventListener("click", this.clickH, true);
@@ -248,16 +339,21 @@ module.exports = class Translator {
     if (!manual && authorId && authorId === this.UserStore?.getCurrentUser?.()?.id) return;
     const text = prepText(raw);
     if (letterCount(text) < 3 || text.length > 1500) return;
+    if (!manual && onlySlang(text)) return;
+    const cid = this.channelId();
+    const mine = authorId && authorId === this.UserStore?.getCurrentUser?.()?.id;
     if (!manual) {
       if (Date.now() < this.pauseUntil) return;
       const guess = guessLangs(text);
       const known = this.knownSet();
+      if (guess && guess.length === 1 && !mine) this.noteLang(cid, guess[0]);
       if (guess && guess.some((g) => known.has(g))) return;
     }
     const to = this.s.myLang;
     const have = document.querySelector(`.opx-tr[data-for="${id}"]`);
     if (have && have.dataset.text === text) return;
     this.translate(text, to).then((res) => {
+      if (res.src && !mine) this.noteLang(cid, res.src);
       const el2 = document.getElementById("message-content-" + id);
       if (!el2) return;
       if (!manual && this.knownSet().has(baseOf(res.src))) return;
@@ -328,10 +424,151 @@ module.exports = class Translator {
       this.toast("Auto-translate OFF in this channel. " + keyLabel("trChannelKey", "Ctrl+Alt+Y") + " turns it back on.");
     }
   }
-  toggleOutgoing() {
-    this.s.outMode = this.s.outMode === "always" ? "prefix" : "always";
+  closePop() { this.pop?.classList.remove("on"); this.popOpen = null; }
+  openPop() {
+    const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+    const pop = this.pop;
+    const cid = this.channelId();
+    const draw = () => {
+      pop.replaceChildren();
+      const sw = el("button", "sw" + (this.s.enabled ? " on" : "")); sw.type = "button"; sw.title = keyLabel("trToggleKey", "Ctrl+Alt+X");
+      sw.onclick = () => { this.setEnabled(!this.s.enabled); draw(); };
+      const hd = el("div", "hd"); hd.append(el("span", null, "Translator"), sw);
+      pop.append(hd);
+
+      pop.append(el("div", "lb", "Their messages \u2192"));
+      const inBtn = el("button", "pick"); inBtn.type = "button";
+      inBtn.append(el("span", null, "Translate into " + langLabel(this.s.myLang)), el("i"));
+      inBtn.onclick = () => { this.popOpen = this.popOpen === "in" ? null : "in"; draw(); };
+      pop.append(inBtn);
+      if (this.popOpen === "in") pop.append(this.langList(this.s.myLang, (code) => { this.setOpt("myLang", code); this.popOpen = null; draw(); }));
+      if (cid) {
+        const r = el("div", "row"); const on = this.s.incoming === "auto" && this.chanOn(cid);
+        const t = el("button", "sw" + (on ? " on" : "")); t.type = "button";
+        t.onclick = () => { if (this.s.incoming !== "auto") this.setOpt("incoming", "auto"); if (!this.chanOn(cid) || on) this.toggleChannel(); draw(); };
+        r.append(el("span", null, "Auto-translate this chat"), t);
+        pop.append(r);
+      }
+
+      pop.append(el("div", "lb", "My messages \u2192"));
+      const seg = el("div", "seg");
+      const mode = this.s.outMode === "match" ? "match" : this.s.outMode === "always" ? "always" : this.s.outMode === "prefix" ? "prefix" : "off";
+      for (const [v, l] of [["off", "Don't"], ["match", "Their language"], ["always", "Pick"]]) {
+        const b = el("button", (mode === v || (v === "off" && mode === "prefix") ? "on" : ""), l); b.type = "button";
+        b.onclick = () => { this.setOpt("outMode", v === "off" ? "prefix" : v); this.popOpen = v === "always" ? "out" : null; draw(); };
+        seg.append(b);
+      }
+      pop.append(seg);
+      if (mode === "always") {
+        const ob = el("button", "pick"); ob.type = "button"; ob.style.marginTop = "8px";
+        ob.append(el("span", null, "Translate into " + langLabel(this.s.outLang)), el("i"));
+        ob.onclick = () => { this.popOpen = this.popOpen === "out" ? null : "out"; draw(); };
+        pop.append(ob);
+        if (this.popOpen === "out") pop.append(this.langList(this.s.outLang, (code) => { this.setOpt("outLang", code); this.popOpen = null; draw(); }));
+      }
+      const lang = this.lastLang[cid];
+      pop.append(el("div", "ft", mode === "match" ? (lang ? "Your messages here go out in " + langLabel(lang) + "." : "Your messages go out in the language the other person writes in.")
+        : mode === "always" ? "Every message you send goes out in " + langLabel(this.s.outLang) + "."
+        : "Your messages are sent as you write them. Start one with >>es, >>ja ... to translate just that one."));
+      this.placePop();
+    };
+    draw();
+    pop.classList.add("on");
+    this.placePop();
+  }
+  langList(cur, pick) {
+    const wrap = document.createElement("div"); wrap.className = "list";
+    const q = document.createElement("input"); q.placeholder = "Search languages"; q.spellcheck = false;
+    const grid = document.createElement("div"); grid.className = "langs";
+    const fill = () => {
+      grid.replaceChildren();
+      const v = q.value.trim().toLowerCase();
+      for (const [code, name] of LANGS) {
+        if (v && !name.toLowerCase().includes(v) && !code.toLowerCase().startsWith(v)) continue;
+        const b = document.createElement("button"); b.type = "button"; b.textContent = name; if (code === cur) b.className = "on";
+        b.onclick = () => pick(code);
+        grid.append(b);
+      }
+    };
+    q.addEventListener("input", fill);
+    q.addEventListener("keydown", (e) => { if (e.key === "Enter") { const f = grid.querySelector("button"); if (f) f.click(); } });
+    wrap.append(q, grid); fill();
+    setTimeout(() => q.focus(), 0);
+    return wrap;
+  }
+  setOpt(id, value) {
+    this.s[id] = value;
     this.save();
-    this.toast(this.s.outMode === "always" ? "Every message you send is translated to " + langLabel(this.s.outLang) : "Only messages starting with >>xx are translated");
+    this.drawBtn();
+    if (id === "myLang" || id === "incoming") { this.removeBoxes(); this.scanAll(); }
+  }
+  placePop() {
+    if (!this.pop || !this.btn || !this.pop.classList.contains("on")) return;
+    const b = this.btn.getBoundingClientRect();
+    this.pop.style.left = Math.max(8, Math.min(b.left, innerWidth - 340)) + "px";
+    this.pop.style.top = Math.max(8, b.top - this.pop.offsetHeight - 8) + "px";
+  }
+  setEnabled(on) {
+    this.s.enabled = !!on;
+    this.save();
+    this.drawBtn();
+    if (on) { this.scanAll(); this.toast("Translator on (" + this.serviceName(this.s.provider) + ")"); }
+    else { this.removeBoxes(); this.toast("Translator off. " + keyLabel("trToggleKey", "Ctrl+Alt+X") + " or the button turns it back on."); }
+  }
+  drawBtn() {
+    if (!this.btn) return;
+    this.btn.classList.toggle("on", !!this.s.enabled);
+    this.btn.innerHTML = TR_ICON;
+    const chatLang = this.lastLang[this.channelId?.()];
+    if (this.s.enabled) this.btn.append(this.s.outMode === "always" ? "\u2192 " + String(this.s.outLang).split("-")[0].toUpperCase()
+      : this.s.outMode === "match" ? "\u2192 " + (chatLang ? String(chatLang).split("-")[0].toUpperCase() : "auto") : "On");
+    this.btn.title = "Translator settings (" + keyLabel("trToggleKey", "Ctrl+Alt+X") + " turns it " + (this.s.enabled ? "off" : "on") + ")";
+  }
+  placeBtn() {
+    if (!this.btn) return;
+    const box = visibleBox();
+    const ch = this.SelectedChannelStore?.getChannelId?.();
+    if (ch !== this.btnCh) { this.btnCh = ch; this.drawBtn(); }
+    if (!box || !ch) { this.closePop(); return this.btn.classList.remove("show"); }
+    const r = box.getBoundingClientRect();
+    let left = r.left + 4;
+    for (const id of ["opx-ss-btn", "opx-sl-btn", "opx-sd-btn"]) { const b = document.getElementById(id); if (b && b.classList.contains("show")) left = Math.max(left, b.getBoundingClientRect().right + 6); }
+    this.btn.classList.add("show");
+    this.btn.style.top = (r.top - 36) + "px";
+    this.btn.style.left = left + "px";
+    this.placePop();
+  }
+  noteLang(cid, lang) {
+    if (!cid || !lang) return;
+    const prev = this.lastLang[cid];
+    this.lastLang[cid] = String(lang);
+    if (prev !== this.lastLang[cid] && cid === this.channelId()) this.drawBtn();
+  }
+  async chatLang(cid) {
+    if (this.lastLang[cid]) return this.lastLang[cid];
+    const me = this.UserStore?.getCurrentUser?.()?.id;
+    let arr = [];
+    try { const ms = this.MessageStore.getMessages(cid); arr = ms?.toArray ? ms.toArray() : ms?._array || []; } catch {}
+    for (let i = arr.length - 1, n = 0; i >= 0 && n < 15; i--) {
+      const m = arr[i];
+      if (!m || !m.author || m.author.id === me || m.author.bot || typeof m.content !== "string") continue;
+      const t = prepText(m.content);
+      if (letterCount(t) < 4 || onlySlang(t)) continue;
+      n++;
+      const g = guessLangs(t);
+      if (g && g.length === 1) { this.noteLang(cid, g[0]); return g[0]; }
+      try { const res = await this.translate(t, this.s.myLang); if (res.src) { this.noteLang(cid, res.src); return res.src; } } catch {}
+    }
+    return null;
+  }
+  toggleOutgoing() {
+    const order = ["prefix", "match", "always"];
+    this.s.outMode = order[(order.indexOf(this.s.outMode) + 1) % order.length];
+    this.save();
+    this.drawBtn();
+    this.toast(this.s.outMode === "always" ? "Every message you send is translated to " + langLabel(this.s.outLang)
+      : this.s.outMode === "match" ? "Your messages are translated into the language the other person writes in"
+      : "Only messages starting with >>xx are translated");
   }
 
   outPlan(content) {
@@ -342,9 +579,10 @@ module.exports = class Translator {
       const text = m[2].trim();
       if (to && letterCount(prepText(text)) >= 1) return { text, to };
     }
-    if (this.s.outMode !== "always" || content.startsWith("/") || /^!!\w/.test(content)) return null;
+    if ((this.s.outMode !== "always" && this.s.outMode !== "match") || content.startsWith("/") || /^!!\w/.test(content)) return null;
     const clean = prepText(content);
-    if (letterCount(clean) < 2) return null;
+    if (letterCount(clean) < 2 || onlySlang(clean)) return null;
+    if (this.s.outMode === "match") return { text: content.trim(), to: null, match: true, guess: guessLangs(clean) };
     const guess = guessLangs(clean);
     if (guess && guess.includes(baseOf(this.s.outLang))) return null;
     return { text: content.trim(), to: this.s.outLang };
@@ -358,7 +596,11 @@ module.exports = class Translator {
       if (!plan) return orig.apply(that, args);
       return (async () => {
         let out = "";
-        try { out = (await this.translate(plan.text, plan.to)).text; }
+        if (plan.match) {
+          plan.to = await this.chatLang(channelId).catch(() => null);
+          if (!plan.to || (plan.guess && plan.guess.includes(baseOf(plan.to)))) return orig.apply(that, args);
+        }
+        try { const res = await this.translate(plan.text, plan.to); out = baseOf(res.src) === baseOf(plan.to) ? "" : res.text; }
         catch (err) { this.toast("Translator: couldn't translate your message (" + err.message + "). Sent as written.", "error"); }
         const content = out ? (this.s.outKeepOriginal ? out + "\n-# " + plan.text.replace(/\s*\n\s*/g, " ") : out) : plan.text;
         return orig.call(that, channelId, { ...msg, content }, ...rest);
@@ -463,7 +705,7 @@ module.exports = class Translator {
         {
           type: "category", id: "outgoing", name: "Outgoing", collapsible: true, shown: false,
           settings: [
-            { type: "dropdown", id: "outMode", name: "Translate what I send", note: "Prefix mode: start a message with >>es, >>ja, >>de ... to translate that message. Toggle \"always\" with " + keyLabel("trSendKey", "Ctrl+Alt+O") + ".", value: this.s.outMode, options: [{ value: "prefix", label: "Only with a >>xx prefix" }, { value: "always", label: "Every message" }, { value: "off", label: "Off" }] },
+            { type: "dropdown", id: "outMode", name: "Translate what I send", note: "\"Reply in their language\" translates what you send into whatever language the other person last wrote in, in that chat. Prefix mode: start a message with >>es, >>ja ... " + keyLabel("trSendKey", "Ctrl+Alt+O") + " switches between the modes.", value: this.s.outMode, options: [{ value: "prefix", label: "Only with a >>xx prefix" }, { value: "match", label: "Reply in their language" }, { value: "always", label: "Every message (pick a language)" }, { value: "off", label: "Off" }] },
             { type: "dropdown", id: "outLang", name: "Language for \"every message\"", value: this.s.outLang, options: langOpts },
             { type: "switch", id: "outKeepOriginal", name: "Add my original text underneath", note: "As small text, so people can see what you wrote.", value: this.s.outKeepOriginal }
           ]
@@ -488,6 +730,7 @@ module.exports = class Translator {
         if (id === "known") value = String(value).slice(0, 120);
         this.s[id] = value;
         this.save();
+        this.drawBtn();
         if (id === "myLang" || id === "known" || id === "replaceOriginal" || id === "enabled" || id === "incoming" || id === "scope") {
           this.removeBoxes();
           this.scanAll();
@@ -497,4 +740,4 @@ module.exports = class Translator {
   }
 };
 module.exports.displayName = "Translator";
-module.exports.__t = { LANGS, resolveLang, guessLangs, prepText, baseOf };
+module.exports.__t = { LANGS, resolveLang, guessLangs, prepText, baseOf, onlySlang };

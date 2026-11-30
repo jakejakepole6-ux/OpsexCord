@@ -47,6 +47,7 @@ const KEYBIND_DEFAULTS = {
   fxTetris: "Control+Alt+T",
   trChannelKey: "Control+Alt+Y",
   trSendKey: "Control+Alt+O",
+  trToggleKey: "Control+Alt+X",
   fixKey: "Control+Alt+Enter",
   hudKey: "Control+Alt+V"
 };
@@ -74,6 +75,7 @@ const KEYBIND_LABELS = {
   fxTetris: "Ambience: Tetris",
   trChannelKey: "Translator: auto-translate this channel",
   trSendKey: "Translator: translate what I send",
+  trToggleKey: "Translator: on / off",
   fixKey: "Writing Assistant: fix all suggestions",
   hudKey: "Speaking Ring: speaker list"
 };
@@ -724,9 +726,14 @@ module.exports = class NitroShield {
     run("filesCss", () => BdApi.DOM.addStyle(`${NAME}-files`, FILES_CSS));
     run("startFileCards", () => this.startFileCards());
     run("startPickerFix", () => this.startPickerFix());
+    run("startLightCards", () => this.startLightCards());
   }
 
   stop() {
+    this.lightObs?.disconnect(); this.lightObs = null;
+    clearTimeout(this.lightT);
+    BdApi.DOM.removeStyle(NAME + "-lightcard");
+    document.querySelectorAll("[data-ns-lightcard]").forEach((e) => e.removeAttribute("data-ns-lightcard"));
     BdApi.DOM.removeStyle(NAME + "-emprev");
     this.pickObs?.disconnect(); this.pickObs = null;
     if (this.pickRaf) cancelAnimationFrame(this.pickRaf);
@@ -809,6 +816,55 @@ module.exports = class NitroShield {
     ].filter(Boolean);
     console.log(NAME, "memory:", lines.join(" | "), m.processes || "");
     BdApi.UI.showToast(lines.join("\n"), { type: "info", timeout: 12000 });
+  }
+
+  startLightCards() {
+    BdApi.DOM.addStyle(NAME + "-lightcard", `html body [data-ns-lightcard],html body [data-ns-lightcard] *{--text-default:#060607 !important;--text-normal:#313338 !important;--text-strong:#060607 !important;--header-primary:#060607 !important;--header-secondary:#4e5058 !important;--text-muted:#5c5e66 !important;--text-secondary:#4e5058 !important;--text-subtle:#5c5e66 !important;--interactive-normal:#4e5058 !important;--interactive-hover:#313338 !important;--interactive-active:#060607 !important;--interactive-text-default:#4e5058 !important;--channels-default:#5c5e66 !important;text-shadow:none !important;}`);
+    const CARD = '[class*="userPopoutOuter"], [class*="userPopout_"], [class*="user-profile-popout"], [class*="userProfileOuter"], [class*="profilePanel"], [class*="userPanelOuter"], [class*="userProfileModal"], [class*="outer_"][class*="custom-theme"], .custom-profile-theme';
+    const probe = document.createElement("i");
+    const rgbOf = (v) => {
+      v = String(v || "").trim();
+      if (!v) return null;
+      probe.style.color = "";
+      probe.style.color = v;
+      if (!probe.style.color) return null;
+      if (!probe.isConnected) { probe.style.display = "none"; document.body.append(probe); }
+      const m = getComputedStyle(probe).color.match(/rgba?\(([^)]+)\)/);
+      if (!m) return null;
+      const p = m[1].split(",").map(Number);
+      return p.length > 3 && p[3] < 0.35 ? null : p;
+    };
+    const lum = (p) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }; return 0.2126 * f(p[0]) + 0.7152 * f(p[1]) + 0.0722 * f(p[2]); };
+    const bgOf = (el) => {
+      const cs = getComputedStyle(el);
+      for (const name of ["--profile-gradient-primary-color", "--profile-body-background-color", "--custom-theme-background"]) { const p = rgbOf(cs.getPropertyValue(name)); if (p) return p; }
+      for (let e = el; e && e !== document.body; e = e.parentElement) {
+        const c = getComputedStyle(e);
+        const img = c.backgroundImage;
+        if (img && img !== "none") { const m = img.match(/(rgba?\([^)]+\)|#[0-9a-f]{3,8}\b)/i); const p = m && rgbOf(m[1]); if (p) return p; }
+        const p = rgbOf(c.backgroundColor);
+        if (p) return p;
+      }
+      return null;
+    };
+    const check = () => {
+      this.lightT = 0;
+      for (const card of document.querySelectorAll(CARD)) {
+        if (card.parentElement && card.parentElement.closest("[data-ns-lightcard]")) continue;
+        const name = card.querySelector('[class*="displayName"], [class*="nickname"], h1, h2, [class*="username"]');
+        if (!name) continue;
+        const was = card.hasAttribute("data-ns-lightcard");
+        if (was) card.removeAttribute("data-ns-lightcard");
+        const bg = bgOf(name);
+        const fg = rgbOf(getComputedStyle(name).color);
+        const light = bg && fg && lum(bg) > 0.45 && lum(fg) > 0.45;
+        if (light) card.setAttribute("data-ns-lightcard", "");
+      }
+    };
+    const soon = () => { if (!this.lightT) this.lightT = setTimeout(check, 60); };
+    this.lightObs = new MutationObserver((recs) => { if (touched(recs, CARD + ', [class*="displayName"]')) soon(); });
+    this.lightObs.observe(document.body, { childList: true, subtree: true });
+    soon();
   }
 
   startPickerFix() {
@@ -2165,7 +2221,7 @@ module.exports = class NitroShield {
 html body,html #app-mount{background:transparent !important;}
 body.ns-bg-on::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url("${q(background)}") center/${ { fill: "cover", fit: "contain", stretch: "100% 100%" }[this.s.bgFit] || "contain" } no-repeat;}
 body.ns-bg-canvas::before{display:none !important;}
-body.ns-bg-on,body.ns-bg-on .theme-dark,body.ns-bg-on .theme-darker,body.ns-bg-on .theme-midnight,body.ns-bg-on .theme-light{
+body.ns-bg-on,body.ns-bg-on .theme-dark:not(.custom-profile-theme),body.ns-bg-on .theme-darker:not(.custom-profile-theme),body.ns-bg-on .theme-midnight:not(.custom-profile-theme){
   --background-base-lowest:transparent !important;--background-base-lower:${tint} !important;--background-base-low:${tint} !important;
   --background-surface-high:${tint} !important;--background-surface-higher:${tint} !important;--background-primary:transparent !important;
   --background-secondary:${tint} !important;--background-secondary-alt:${tint} !important;--background-tertiary:transparent !important;
@@ -2205,7 +2261,7 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
       }
     }
     this.shadowOn = /#app-mount \*\{text-shadow/.test(css);
-    css += `body [data-ns-noshadow]{text-shadow:none !important;}\n`;
+    css += `body [data-ns-noshadow],body :is(.theme-light,.custom-profile-theme) *{text-shadow:none !important;}\n`;
     if (this.s.hideUpsells) {
       css += `[class*="premiumPromo"],[class*="nitroUpsell"],[class*="upsell"]{display:none !important;}\n`;
     }
@@ -2321,14 +2377,14 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
     const faint = this.s.textColorDim ? `rgba(${rgb},.42)` : hex;
     let css = "";
     if (this.s.textColorTarget !== "chat") {
-      css += `body,body :is(.theme-dark,.theme-darker,.theme-midnight,.theme-light){` +
+      css += `body,body :is(.theme-dark,.theme-darker,.theme-midnight){` +
         `--text-default:${hex} !important;--text-normal:${hex} !important;--text-strong:${hex} !important;--header-primary:${hex} !important;` +
         `--text-muted:${dim} !important;--text-secondary:${dim} !important;--header-secondary:${dim} !important;--channels-default:${dim} !important;--text-subtle:${faint} !important;` +
         `--interactive-text-default:${hex} !important;--interactive-text-hover:${hex} !important;--interactive-text-active:${hex} !important;` +
         `--interactive-normal:${hex} !important;--interactive-hover:${hex} !important;--interactive-active:${hex} !important;--interactive-muted:${dim} !important;}\n`;
       css += `body :is(${HOVER_SEL}),body :is(${HOVER_SEL}) *:not(svg):not(path){color:${hex} !important;-webkit-text-fill-color:${hex} !important;text-shadow:none !important;}\n`;
     }
-    css += `body:not(.ns-blur) :is([id^="message-content-"],[class*="markup_"],[class*="messageContent_"]){color:${hex} !important;}\n`;
+    css += `body:not(.ns-blur) :is([id^="message-content-"],[class*="markup_"],[class*="messageContent_"]):not(:is(.theme-light,.custom-profile-theme) *){color:${hex} !important;}\n`;
     BdApi.DOM.addStyle(id, css);
   }
 
