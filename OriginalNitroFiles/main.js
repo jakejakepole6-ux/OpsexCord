@@ -2149,7 +2149,13 @@ button{-webkit-app-region:no-drag;margin-top:8px;border:0;border-radius:8px;padd
   win.webContents.on("dom-ready", async () => {
     const wc = win.webContents;
     if (!/^https:\/\/([\w-]+\.)?discord\.com\//.test(wc.getURL())) return;
-    const plugins = pluginFiles();
+    const SAFE = String(process.env.OPSEX_SAFE || "").toLowerCase();
+    const SKIP = String(process.env.OPSEX_SKIP || "").toLowerCase().split(/[,\s]+/).filter(Boolean);
+    const noCss = SAFE === "1" || SAFE === "all" || SAFE === "css";
+    const noPlugins = SAFE === "1" || SAFE === "all" || SAFE === "plugins";
+    const noHooks = SAFE === "1" || SAFE === "all";
+    const plugins = noPlugins ? [] : pluginFiles().filter((f) => !SKIP.includes(f.toLowerCase().replace(/\.plugin\.js$/, "")));
+    if (SAFE || SKIP.length) console.log("[OpsexCord] TEST MODE: theme " + (noCss ? "OFF" : "on") + ", plugins " + (noPlugins ? "OFF" : "on") + ", startup hooks " + (noHooks ? "OFF" : "on") + (SKIP.length ? ", skipping: " + SKIP.join(", ") : ""));
     console.log("[OpsexCord] main.js v9 (PIN lock + link checker) | plugins loaded:", plugins.join(", ") || "none");
     try {
       const dir = path.join(ROOT, "plugins");
@@ -2162,13 +2168,15 @@ button{-webkit-app-region:no-drag;margin-top:8px;border:0;border-radius:8px;padd
     };
     await step("drag css", () => wc.insertCSS(DRAG_CSS));
     baseCssOff = false;
-    await step("discord-theme.css", async () => { baseCssKey = await wc.insertCSS(readFile("public/css/discord-theme.css")); });
-    await step("shift icons", () => wc.executeJavaScript(SHIFT_ICONS_JS));
-    await step("share quality", () => wc.executeJavaScript(SHARE_QUALITY_JS));
-    await step("record hook", () => wc.executeJavaScript(RECORD_HOOK_JS));
+    if (!noCss) await step("discord-theme.css", async () => { baseCssKey = await wc.insertCSS(readFile("public/css/discord-theme.css")); });
+    if (!noHooks) {
+      await step("shift icons", () => wc.executeJavaScript(SHIFT_ICONS_JS));
+      await step("share quality", () => wc.executeJavaScript(SHARE_QUALITY_JS));
+      await step("record hook", () => wc.executeJavaScript(RECORD_HOOK_JS));
+    }
     await step("plugin flag", () => wc.executeJavaScript(`window.__nitroPlugins = ${plugins.length > 0};`));
     const api = await step("nitro-api.js", () => wc.executeJavaScript(readFile("public/js/nitro-api.js")));
-    await step("logic.js", () => wc.executeJavaScript(readFile("public/js/logic.js")));
+    if (!noHooks) await step("logic.js", () => wc.executeJavaScript(readFile("public/js/logic.js")));
     if (!api) return console.error("[OpsexCord] nitro-api.js didn't load, so plugins were skipped. The error is above.");
     await Promise.all(plugins.map((file) => {
       const code = fs.readFileSync(path.join(ROOT, "plugins", file), "utf8");

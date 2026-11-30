@@ -74,6 +74,15 @@ const CSS = `
 .opx-sc-note{font-style:italic;opacity:.75;}
 `;
 
+const ownNode = (n) => { const c = typeof n.className === "string" ? n.className : ""; return /(^|\s)(opx-|ns-)/.test(c) || /^(opx-|ns-)/.test(n.id || ""); };
+const touched = (recs, sel) => {
+  for (const r of recs) for (const n of r.addedNodes) {
+    if (n.nodeType !== 1 || ownNode(n)) continue;
+    if (n.matches(sel) || n.querySelector(sel) || n.closest(sel)) return true;
+  }
+  return false;
+};
+
 module.exports = class SecureChat {
   constructor() {
     this.s = Object.assign({}, DEFAULTS, BdApi.Data.load(NAME, "settings"));
@@ -101,8 +110,12 @@ module.exports = class SecureChat {
     this.buildUi();
     this.mo = new MutationObserver((recs) => {
       if (!this.s.enabled || this.scanT) return;
-      if (!recs.some((r) => { const t = r.target.nodeType === 1 ? r.target : r.target.parentElement; return t && !t.closest('[role="textbox"]'); })) return;
-      this.scanT = setTimeout(() => { this.scanT = 0; this.scan(); }, 60);
+      if (!this.dmPeer(this.SelectedChannelStore.getChannelId())) return;
+      const hit = recs.some((r) => {
+        if (r.type === "characterData") { const t = r.target.parentElement; return !!(t && t.closest('[id^="message-content-"]')); }
+        return touched([r], '[id^="message-content-"]');
+      });
+      if (hit) this.scanT = setTimeout(() => { this.scanT = 0; this.scan(); }, 60);
     });
     this.mo.observe(document.body, { childList: true, subtree: true, characterData: true });
     this.tick = setInterval(() => this.placeButton(), 1500);

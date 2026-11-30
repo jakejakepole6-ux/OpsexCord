@@ -19,13 +19,23 @@ function userIdFrom(el) {
   return null;
 }
 
+const ownNode = (n) => { const c = typeof n.className === "string" ? n.className : ""; return /(^|\s)(opx-|ns-)/.test(c) || /^(opx-|ns-)/.test(n.id || ""); };
+const touched = (recs, sel) => {
+  for (const r of recs) for (const n of r.addedNodes) {
+    if (n.nodeType !== 1 || ownNode(n)) continue;
+    if (n.matches(sel) || n.querySelector(sel) || n.closest(sel)) return true;
+  }
+  return false;
+};
+
 module.exports = class FriendsSince {
   start() {
     const W = BdApi.Webpack;
     this.RelationshipStore = W.getStore("RelationshipStore");
     this.UserStore = W.getStore("UserStore");
     BdApi.DOM.addStyle(NAME, CSS);
-    this.mo = new MutationObserver(() => { if (!this.t) this.t = setTimeout(() => { this.t = 0; this.scan(); }, 120); });
+    const SEL = '[class*="userPopout"], [class*="userProfile"], [class*="profilePanel"], [class*="user-profile"], [class*="profileCard"], [role="dialog"], [class*="userPanel"]';
+    this.mo = new MutationObserver((recs) => { if (!this.t && touched(recs, SEL)) this.t = setTimeout(() => { this.t = 0; this.scan(); }, 120); });
     this.mo.observe(document.body, { childList: true, subtree: true });
     this.scan();
   }

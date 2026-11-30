@@ -32,6 +32,15 @@ function userIdFrom(el) {
   return null;
 }
 
+const ownNode = (n) => { const c = typeof n.className === "string" ? n.className : ""; return /(^|\s)(opx-|ns-)/.test(c) || /^(opx-|ns-)/.test(n.id || ""); };
+const touched = (recs, sel) => {
+  for (const r of recs) for (const n of r.addedNodes) {
+    if (n.nodeType !== 1 || ownNode(n)) continue;
+    if (n.matches(sel) || n.querySelector(sel) || n.closest(sel)) return true;
+  }
+  return false;
+};
+
 module.exports = class PlatformIndicators {
   constructor() { this.s = Object.assign({}, DEFAULTS, BdApi.Data.load(NAME, "settings")); }
   save() { BdApi.Data.save(NAME, "settings", this.s); }
@@ -44,7 +53,8 @@ module.exports = class PlatformIndicators {
     this.Dispatcher = W.getByKeys("dispatch", "subscribe", "unsubscribe");
     BdApi.DOM.addStyle(NAME, CSS);
     this.run = () => { if (!this.t) this.t = setTimeout(() => { this.t = 0; this.paint(); }, 120); };
-    this.mo = new MutationObserver(this.run);
+    const SEL = '[id^="message-username-"], [class*="member_"], [class*="privateChannels_"] [class*="channel_"], [class*="nameAndDecorators_"]';
+    this.mo = new MutationObserver((recs) => { if (touched(recs, SEL)) this.run(); });
     this.mo.observe(document.body, { childList: true, subtree: true });
     this.onPresence = () => { this.force = true; this.run(); };
     try { for (const e of ["PRESENCE_UPDATES", "SESSIONS_REPLACE"]) this.Dispatcher.subscribe(e, this.onPresence); } catch {}

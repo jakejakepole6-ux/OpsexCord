@@ -614,6 +614,15 @@ class SharpBackground {
   }
 }
 
+const ownNode = (n) => { const c = typeof n.className === "string" ? n.className : ""; return /(^|\s)(opx-|ns-)/.test(c) || /^(opx-|ns-)/.test(n.id || ""); };
+const touched = (recs, sel) => {
+  for (const r of recs) for (const n of r.addedNodes) {
+    if (n.nodeType !== 1 || ownNode(n)) continue;
+    if (n.matches(sel) || n.querySelector(sel) || n.closest(sel)) return true;
+  }
+  return false;
+};
+
 module.exports = class NitroShield {
   constructor() {
     this.s = migrateLimit(migrateBg(Object.assign({}, DEFAULTS, BdApi.Opsex?.newUser ? NEW_USER_DEFAULTS : {}, BdApi.Data.load(NAME, "settings"))));
@@ -1446,18 +1455,32 @@ module.exports = class NitroShield {
 
   startFileCards() {
     if (!this.s.bigAsFiles && !this.s.emojiLinks && !this.s.stickerLinks) return;
-    if (this.s.emojiLinks || this.s.stickerLinks) BdApi.DOM.addStyle(NAME + "-emprev", `[id^="chat-messages-"]:has([id^="message-content-"] a[href*="/emojis/"]) [id^="message-accessories-"] > :has(:is(img,video)[src*="emojis/"]),[id^="chat-messages-"]:has([id^="message-content-"] a[href*="/stickers/"]) [id^="message-accessories-"] > :has(:is(img,video)[src*="stickers/"]){display:none !important;}`);
     const run = () => {
       this.cardT = 0;
       try { if (this.s.bigAsFiles) this.drawFileCards(); } catch (e) { console.error(NAME, "file cards", e); }
       try { if (this.s.emojiLinks || this.s.stickerLinks) this.drawFakeEmoji(); } catch (e) { console.error(NAME, "fake emoji", e); }
     };
-    this.cardObs = new MutationObserver(() => { if (!this.cardT) this.cardT = setTimeout(run, 120); });
+    const SEL = 'a[href*="catbox.moe/"], a[href*="/emojis/"], a[href*="/stickers/"], [id^="message-accessories-"]';
+    const emojiOn = this.s.emojiLinks || this.s.stickerLinks;
+    this.cardObs = new MutationObserver((recs) => {
+      if (!touched(recs, SEL)) return;
+      if (emojiOn) {
+        const lis = new Set();
+        for (const r of recs) for (const n of r.addedNodes) {
+          if (n.nodeType !== 1) continue;
+          const li = n.closest('[id^="chat-messages-"]');
+          if (li) lis.add(li);
+          else if (n.querySelector) for (const x of n.querySelectorAll('[id^="chat-messages-"]')) if (x.querySelector('a[href*="/emojis/"], a[href*="/stickers/"]')) lis.add(x);
+        }
+        for (const li of lis) { try { this.drawFakeEmoji(li); } catch (e) { console.error(NAME, "fake emoji", e); } }
+      }
+      if (!this.cardT) this.cardT = setTimeout(run, 120);
+    });
     this.cardObs.observe(document.body, { childList: true, subtree: true });
     run();
   }
-  drawFakeEmoji() {
-    for (const a of document.querySelectorAll('[id^="message-content-"] a[href*="/emojis/"], [id^="message-content-"] a[href*="/stickers/"]')) {
+  drawFakeEmoji(root = document) {
+    for (const a of root.querySelectorAll('[id^="message-content-"] a[href*="/emojis/"], [id^="message-content-"] a[href*="/stickers/"]')) {
       if (a.dataset.nsEm || a.closest(".ns-fc")) continue;
       let u;
       try { u = new URL(a.href); } catch { continue; }
@@ -1479,7 +1502,7 @@ module.exports = class NitroShield {
       a.style.display = "none";
       a.after(img);
     }
-    for (const a of document.querySelectorAll('[id^="message-content-"] a[data-ns-em]:not([data-ns-em-done])')) {
+    for (const a of root.querySelectorAll('[id^="message-content-"] a[data-ns-em]:not([data-ns-em-done])')) {
       const li = a.closest('[id^="chat-messages-"]');
       const id = (/\/(?:emojis|stickers)\/(\d+)\./.exec(a.href) || [])[1];
       if (!li || !id) continue;
@@ -2701,7 +2724,7 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
       }
     };
     this.tagObs = new MutationObserver((recs) => {
-      for (const rec of recs) for (const n of rec.addedNodes) { const el = n.nodeType === 1 ? n : n.parentElement; if (el) pending.add(el); }
+      for (const rec of recs) for (const n of rec.addedNodes) { const el = n.nodeType === 1 ? n : n.parentElement; if (el && !ownNode(el)) pending.add(el); }
       if (pending.size > 400) { pending.clear(); if (!this.timers.tag) this.timers.tag = setTimeout(run, 400); return; }
       if (!this.timers.tagBatch) this.timers.tagBatch = setTimeout(flush, 150);
       const now = Date.now();
@@ -2734,7 +2757,7 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
       if (!document.body.classList.contains("ns-bg-on")) return;
       for (const rec of recs) {
         if (rec.type === "attributes") { if (rec.target.nodeType === 1 && !rec.target.hasAttribute("data-ns-clear")) queue(rec.target, false); continue; }
-        for (const n of rec.addedNodes) if (n.nodeType === 1) queue(n, true);
+        for (const n of rec.addedNodes) if (n.nodeType === 1 && !ownNode(n)) queue(n, true);
       }
     });
     this.clearObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
@@ -2745,8 +2768,9 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
   }
 
   startBadgeObserver() {
-    this.observer = new MutationObserver(() => {
-      if (this.rafPending || !this.s.badgesEnabled) return;
+    const SEL = '[class*="userPopout"], [class*="userProfile"], [class*="profilePanel"], [class*="profileCard"], [role="dialog"], [class*="badgeList"], [class*="userPanel"]';
+    this.observer = new MutationObserver((recs) => {
+      if (this.rafPending || !this.s.badgesEnabled || !touched(recs, SEL)) return;
       this.rafPending = true;
       setTimeout(() => requestAnimationFrame(() => { this.rafPending = false; this.injectBadges(); }), 300);
     });
