@@ -4,6 +4,17 @@
  */
 
 const NAME = "LinkChecker";
+const DEFAULTS = { hotkey: "Control+Alt+C", autoPaste: true };
+
+function matchKey(e, accel) {
+  const parts = String(accel || "").toLowerCase().split("+").map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return false;
+  const key = parts.pop();
+  const has = (...n) => n.some((x) => parts.includes(x));
+  if (e.ctrlKey !== has("control", "ctrl") || e.altKey !== has("alt") || e.shiftKey !== has("shift") || e.metaKey !== has("meta", "cmd", "super")) return false;
+  const k = (e.code || "").replace(/^Key|^Digit/, "").toLowerCase();
+  return k === key || String(e.key).toLowerCase() === key;
+}
 
 const h = (tag, attrs, ...kids) => {
   const e = document.createElement(tag);
@@ -106,7 +117,14 @@ const LABEL = { ok: "No red flags found", caution: "Looks suspicious", danger: "
 const isWeb = (u) => /^https?:\/\//i.test(u || "");
 
 module.exports = class LinkChecker {
+  constructor() {
+    this.s = Object.assign({}, DEFAULTS, BdApi.Data.load(NAME, "settings"));
+    if (this.s.hotkey === "Control+Alt+K") this.s.hotkey = "Control+Alt+C";
+  }
+  save() { BdApi.Data.save(NAME, "settings", this.s); }
+
   start() {
+    const gen = (this.gen = (this.gen || 0) + 1);
     this.api = window.OPSEC && window.OPSEC.link;
     if (!this.api) {
       BdApi.UI.showToast("LinkChecker: bridge missing. Add the preload.js and main.js changes, then restart.", { type: "error", timeout: 6000 });
@@ -120,6 +138,7 @@ module.exports = class LinkChecker {
     this.build();
 
     this.api.onView((d) => {
+      if (gen !== this.gen || !this.overlay?.isConnected) return;
       if (!d || !d.view) return;
       if (d.view.url !== this.S.url) this.armed = false;
       this.S = d.view;
@@ -131,12 +150,17 @@ module.exports = class LinkChecker {
     this.ctxH = (e) => this.onContext(e);
     document.addEventListener("contextmenu", this.ctxH, true);
     this.escH = (e) => {
-      if (e.key === "Escape" && this.overlay.classList.contains("open")) { e.stopPropagation(); e.preventDefault(); this.closeUI(); }
+      if (e.key === "Escape" && this.overlay.classList.contains("open")) { e.stopPropagation(); e.preventDefault(); this.closeUI(); return; }
+      if (e.type === "keydown" && !e.repeat && matchKey(e, this.s.hotkey)) {
+        e.preventDefault(); e.stopPropagation();
+        if (this.overlay.classList.contains("open")) this.closeUI(); else this.openEmpty();
+      }
     };
     document.addEventListener("keydown", this.escH, true);
   }
 
   stop() {
+    this.gen = (this.gen || 0) + 1;
     if (this.ctxH) document.removeEventListener("contextmenu", this.ctxH, true);
     if (this.escH) document.removeEventListener("keydown", this.escH, true);
     this.obs?.disconnect();
@@ -148,7 +172,7 @@ module.exports = class LinkChecker {
   build() {
     const stop = (e) => { e.stopPropagation(); if (e.key === "Enter") this.submit(); };
     this.input = h("input", { class: "lc-input", type: "text", placeholder: "paste a link to check", spellcheck: "false", autocomplete: "off", onkeydown: stop });
-    this.emptyEl = h("div", { class: "lc-empty" }, "Paste a link above and press Enter, or right-click any link in chat and choose Link checker.");
+    this.emptyEl = h("div", { class: "lc-empty" }, "Paste a link above and press Enter, or right-click any link in chat and choose Link checker. " + (this.s.hotkey ? `${this.s.hotkey.replace(/Control/i, "Ctrl")} opens this anytime.` : ""));
     this.pill = h("div", { class: "lc-pill" });
     this.urlbox = h("div", { class: "lc-urlbox" });
     this.domain = h("div", { class: "lc-domain" });
@@ -162,7 +186,10 @@ module.exports = class LinkChecker {
       h("div", { class: "lc-small", style: "text-align:center" }, "A clean result means no red flags were found. It is not a guarantee that a link is safe."),
       h("div", { class: "lc-actions" },
         this.openBtn,
-        h("button", { class: "lc-btn ghost", onclick: () => this.api.copy() }, "copy link"),
+        h("button", { class: "lc-btn ghost", onclick: (e) => {
+          this.api.copy();
+          const b = e.currentTarget; b.textContent = "copied"; clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = "copy link"; }, 1400);
+        } }, "copy link"),
         h("button", { class: "lc-btn ghost", onclick: () => this.closeUI() }, "close")));
 
     const modal = h("div", { class: "lc-modal" },
@@ -178,8 +205,21 @@ module.exports = class LinkChecker {
   }
 
   openUI() {
+    const was = this.overlay.classList.contains("open");
     this.overlay.classList.add("open");
-    if (!this.S.url) setTimeout(() => this.input.focus(), 30);
+    if (!was) this.render();
+    if (!this.S.url) setTimeout(() => { this.input.focus(); this.input.select(); }, 30);
+  }
+
+  async openEmpty() {
+    this.S = { url: "", findings: [], level: "ok", rep: "off", preview: null };
+    this.shownUrl = null;
+    this.openUI();
+    if (!this.s.autoPaste) return;
+    try {
+      const t = (await navigator.clipboard.readText()).trim();
+      if (isWeb(t) && t.length < 4000 && !/\s/.test(t) && !this.input.value) { this.input.value = t; this.input.select(); }
+    } catch {}
   }
 
   closeUI() {
@@ -192,8 +232,10 @@ module.exports = class LinkChecker {
   }
 
   submit() {
-    const v = this.input.value.trim();
-    if (v) this.api.check(v);
+    let v = this.input.value.trim();
+    if (!v) return;
+    if (!/^[a-z][\w+.-]*:/i.test(v) && /^[\w-]+(\.[\w-]+)+([/?#:]|$)/.test(v)) v = "https://" + v;
+    this.api.check(v);
   }
 
   open() {
@@ -329,4 +371,15 @@ module.exports = class LinkChecker {
     });
     return true;
   }
+
+  getSettingsPanel() {
+    return BdApi.UI.buildSettingsPanel({
+      settings: [
+        { type: "text", id: "hotkey", name: "Open the link checker", note: "Click the box, then press the keys you want. Backspace clears it.", value: this.s.hotkey },
+        { type: "switch", id: "autoPaste", name: "Fill in a copied link", note: "When opened with the hotkey, a link on your clipboard is put in the box, ready to check.", value: this.s.autoPaste }
+      ],
+      onChange: (c, id, v) => { if (id in DEFAULTS) { this.s[id] = typeof v === "string" ? v.slice(0, 60) : v; this.save(); } }
+    });
+  }
 };
+module.exports.displayName = "Link Checker";

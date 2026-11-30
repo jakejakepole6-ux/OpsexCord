@@ -4,6 +4,35 @@
  */
 
 const NAME = "NitroShield";
+const FILES_CSS = `
+.ns-fc{color-scheme:dark;display:flex;flex-direction:column;gap:0;width:min(440px,100%);margin:6px 0 2px;border-radius:10px;overflow:hidden;
+  background:var(--background-base-lowest,#1e1f22);border:1px solid var(--border-subtle,rgba(255,255,255,.07));}
+.ns-fc video,.ns-fc img{display:block;width:100%;max-height:360px;background:#000;object-fit:contain;}
+.ns-fc img{cursor:zoom-in;}
+.ns-fc-bar{display:flex;align-items:center;gap:12px;padding:10px 12px;}
+.ns-fc-icon{flex:none;width:34px;height:34px;display:grid;place-items:center;font-size:20px;border-radius:8px;background:rgba(255,255,255,.05);}
+.ns-fc-text{flex:1;min-width:0;}
+.ns-fc-name{display:block;color:var(--text-link,#00a8fc)!important;font-weight:500;text-decoration:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ns-fc-size{font-size:12px;color:var(--text-muted,#949ba4);margin-top:1px;}
+.ns-fc-dl{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:8px;color:var(--interactive-normal,#b5bac1)!important;}
+.ns-fc-dl:hover{background:rgba(255,255,255,.07);color:#fff!important;}
+.ns-fc audio{width:calc(100% - 24px);height:34px;margin:0 12px 12px;}
+.ns-em{width:1.375em;height:1.375em;vertical-align:bottom;object-fit:contain;margin:0 .05em;}
+.ns-em.ns-em-big{width:48px;height:48px;}
+.ns-em.ns-sticker{display:block;width:160px;height:160px;margin:4px 0;}
+.ns-upbox{position:fixed;right:18px;bottom:18px;z-index:9999;display:flex;flex-direction:column;gap:8px;width:290px;}
+.ns-up{padding:11px 13px;border-radius:12px;background:rgba(18,18,23,.96);border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 32px rgba(0,0,0,.5);
+  color:#e9eaf0;font:13px/1.35 "gg sans","Segoe UI",sans-serif;animation:ns-up-in .18s ease-out;}
+@keyframes ns-up-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.ns-up-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ns-up-info{font-size:12px;color:#9a9ba6;margin:2px 0 8px;}
+.ns-up-track{height:5px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;}
+.ns-up-fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#6f82ff,#8b5cf6);transition:width .25s;}
+.ns-up.ok .ns-up-fill{background:#23a55a;}
+.ns-up.bad .ns-up-fill{background:#f23f43;width:100%!important;}
+.ns-up.bad .ns-up-info{color:#ff9a9c;}
+`;
+const fmtSize = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : b >= 1024 ? Math.round(b / 1024) + " KB" : b + " B";
 const HOVER_SEL = '[data-list-item-id]:hover,[class*="peopleListItem"]:hover,[class*="interactive"]:hover,[class*="nowPlayingColumn"] [class*="card"]:hover';
 
 const KEYBIND_DEFAULTS = {
@@ -15,7 +44,22 @@ const KEYBIND_DEFAULTS = {
   musicKey: "Control+Alt+M",
   recKey: "Control+Alt+R",
   fxToggle: "Control+Alt+E",
-  fxTetris: "Control+Alt+T"
+  fxTetris: "Control+Alt+T",
+  trChannelKey: "Control+Alt+Y",
+  trSendKey: "Control+Alt+O",
+  fixKey: "Control+Alt+Enter",
+  hudKey: "Control+Alt+V"
+};
+const NEW_USER_DEFAULTS = {
+  autoBlurShare: false,
+  panicEnabled: false,
+  hideTyping: false,
+  randomizeFilenames: false,
+  bigUploads: false,
+  splitLongMessages: false,
+  logDeleted: false,
+  logEdits: false,
+  ghostPingAlerts: false
 };
 const KEYBIND_MAIN = ["panicKey", "lockKey", "linkKey"];
 const KEYBIND_LABELS = {
@@ -27,7 +71,20 @@ const KEYBIND_LABELS = {
   musicKey: "Music player",
   recKey: "Recorder (open / stop recording)",
   fxToggle: "Ambience: effects on / off",
-  fxTetris: "Ambience: Tetris"
+  fxTetris: "Ambience: Tetris",
+  trChannelKey: "Translator: auto-translate this channel",
+  trSendKey: "Translator: translate what I send",
+  fixKey: "Writing Assistant: fix all suggestions",
+  hudKey: "Speaking Ring: speaker list"
+};
+const EXT_KEY_LABELS = {
+  "SendLater:hotkey": "Send Later: schedule message",
+  "SilentSend:hotkey": "Silent Send: on / off",
+  "LinkChecker:hotkey": "Link Checker: open",
+  "AIAssistant:hotkey": "AI Assistant: open",
+  "AppLock:lockKey": "App Lock: lock",
+  "AppLock:hideKey": "App Lock: hide",
+  "AppLock:revealKey": "App Lock: reveal"
 };
 const ACCEL_MODS = ["control", "ctrl", "alt", "option", "shift", "super", "meta", "cmd", "command", "commandorcontrol", "cmdorctrl"];
 const ACCEL_NAMED = ["space", "enter", "return", "tab", "escape", "esc", "up", "down", "left", "right", "backspace", "delete", "del", "insert", "ins", "home", "end", "pageup", "pagedown", "plus"];
@@ -66,10 +123,15 @@ const DEFAULTS = {
   ...KEYBIND_DEFAULTS,
   fakePremium: true,
   emojiLinks: true,
+  stickerLinks: true,
   splitLongMessages: true,
   hideUpsells: true,
+  compressBig: true,
   bigUploads: true,
-  maxNativeMB: 10,
+  bigAsFiles: true,
+  maxNativeMB: 20,
+  splitLong: true,
+  videoQuality: "high",
   uploadHost: "litterbox",
   litterboxTime: "72h",
   avatarUrl: "",
@@ -96,6 +158,7 @@ const DEFAULTS = {
   hideTyping: true,
   stripLinkTrackers: true,
   stripExif: true,
+  stripMedia: true,
   randomizeFilenames: true,
   blurMode: false,
   hideParts: {},
@@ -124,19 +187,40 @@ const DEFAULTS = {
 
 const BADGE_CDN = "https://cdn.discordapp.com/badge-icons/";
 const PRESET_BADGES = [
-  { key: "nitro", name: "Nitro", hash: "2ba85e8026a8614b640c2837bcdfe21b" },
+  { key: "staff", name: "Discord Staff", hash: "5e74e9b61934fc1f67c65515d1f7e60d" },
+  { key: "partner", name: "Partnered Server Owner", hash: "3f9748e53446a137a052f3454e2de41e" },
+  { key: "modalumni", name: "Moderator Programs Alumni", hash: "fee1624003e2fee35cb398e125dc479b" },
+  { key: "events", name: "HypeSquad Events", hash: "bf01d1073931f921909045f3a39fd264" },
   { key: "bravery", name: "HypeSquad Bravery", hash: "8a88d63823d8a71cd5e390baa45efa02" },
   { key: "brilliance", name: "HypeSquad Brilliance", hash: "011940fd013da3f7fb926e4a1cd2e618" },
   { key: "balance", name: "HypeSquad Balance", hash: "3aa41de486fa12454c3761e8e223442e" },
-  { key: "events", name: "HypeSquad Events", hash: "bf01d1073931f921909045f3a39fd264" },
   { key: "bughunter", name: "Bug Hunter", hash: "2717692c7dca7289b35297368a940dd0" },
   { key: "bughuntergold", name: "Bug Hunter Gold", hash: "848f79194d4be5ff5f81505cbd0ce1e6" },
-  { key: "earlysupporter", name: "Early Supporter", hash: "7060786766c9c840eb3019e725d2b358" },
-  { key: "botdev", name: "Early Verified Bot Developer", hash: "6df5892e0f35b051f8b61eace34f4967" },
-  { key: "modalumni", name: "Moderator Programs Alumni", hash: "fee1624003e2fee35cb398e125dc479b" },
   { key: "activedev", name: "Active Developer", hash: "6bdc42827a38498929a4920da12695d9" },
-  { key: "partner", name: "Partner", hash: "3f9748e53446a137a052f3454e2de41e" },
-  { key: "staff", name: "Discord Staff", hash: "5e74e9b61934fc1f67c65515d1f7e60d" }
+  { key: "botdev", name: "Early Verified Bot Developer", hash: "6df5892e0f35b051f8b61eace34f4967" },
+  { key: "earlysupporter", name: "Early Supporter", hash: "7060786766c9c840eb3019e725d2b358" },
+  { key: "legacyname", name: "Originally known as (legacy username)", hash: "6de6d34650760ba5551a79732e98ed60" },
+  { key: "quest", name: "Completed a Quest", hash: "7d9ae358c8c5e118768335dbe68b4fb8" },
+  { key: "nitro", name: "Nitro", hash: "2ba85e8026a8614b640c2837bcdfe21b" },
+  { key: "nitro_bronze", name: "Nitro Bronze (1 month)", hash: "4f33c4a9c64ce221936bd256c356f91f" },
+  { key: "nitro_silver", name: "Nitro Silver (3 months)", hash: "4514fab914bdbfb4ad2fa23df76121a6" },
+  { key: "nitro_gold", name: "Nitro Gold (6 months)", hash: "2895086c18d5531d499862e41d1155a6" },
+  { key: "nitro_platinum", name: "Nitro Platinum (12 months)", hash: "0334688279c8359120922938dcb1d6f8" },
+  { key: "nitro_diamond", name: "Nitro Diamond (24 months)", hash: "0d61871f72bb9a33a7ae568c1fb4f20a" },
+  { key: "nitro_emerald", name: "Nitro Emerald (36 months)", hash: "11e2d339068b55d3a506cff34d3780f3" },
+  { key: "nitro_ruby", name: "Nitro Ruby (60 months)", hash: "cd5e2cfd9d7f27a8cdcd3e8a8d5dc9f4" },
+  { key: "nitro_opal", name: "Nitro Opal (72+ months)", hash: "5b154df19c53dce2af92c9b61e6be5e2" },
+  { key: "boost1", name: "Server Booster (1 month)", hash: "51040c70d4f20a921ad6674ff86fc95c" },
+  { key: "boost2", name: "Server Booster (2 months)", hash: "0e4080d1d333bc7ad29ef6528b6f2fb7" },
+  { key: "boost3", name: "Server Booster (3 months)", hash: "72bed924410c304dbe3d00a6e593ff59" },
+  { key: "boost6", name: "Server Booster (6 months)", hash: "df199d2050d3ed4ebf84d64ae83989f8" },
+  { key: "boost9", name: "Server Booster (9 months)", hash: "996b3e870e8a22ce519b3a50e6bdd52f" },
+  { key: "boost12", name: "Server Booster (12 months)", hash: "991c9f39ee33d7537d9f408c3e53141e" },
+  { key: "boost15", name: "Server Booster (15 months)", hash: "cb3ae83c15e970e8f3d410bc62cb8b99" },
+  { key: "boost18", name: "Server Booster (18 months)", hash: "7142225d31238f6387d9f09efaa02759" },
+  { key: "boost24", name: "Server Booster (24 months)", hash: "ec92202290b48d0879b7413d2dde3bab" },
+  { key: "commands", name: "Supports Commands", hash: "6f9e37f9029ff57aef81db857890005e" },
+  { key: "automod", name: "Uses AutoMod", hash: "f2459b691ac7453ed6039bbcfaccbfcd" }
 ];
 
 const TELEMETRY = [/\/api\/v\d+\/science/i, /\/api\/v\d+\/track/i, /sentry\.io/i];
@@ -229,6 +313,7 @@ const snowflakeDate = (id) => {
 const fmtDate = (d) => (d ? d.toLocaleString() : "unknown");
 const imgExt = (hash) => (hash.startsWith("a_") ? "gif" : "png");
 
+const migrateLimit = (s) => { if (!s.limit20) { if (Number(s.maxNativeMB) === 10) s.maxNativeMB = 20; s.limit20 = true; } return s; };
 const migrateBg = (st) => {
   if (!st.bgV3) {
     if (st.bgSmooth === 70) st.bgSmooth = DEFAULTS.bgSmooth;
@@ -390,8 +475,11 @@ class SharpBackground {
     const track = dec.tracks.selectedTrack;
     const n = track ? track.frameCount : 1;
     const first = await dec.decode({ frameIndex: 0 });
-    this.w = first.image.displayWidth; this.h = first.image.displayHeight;
-    if (this.w > gl.getParameter(gl.MAX_TEXTURE_SIZE) || this.h > gl.getParameter(gl.MAX_TEXTURE_SIZE)) { first.image.close(); throw new Error("image too large for this GPU"); }
+    const fw = first.image.displayWidth, fh = first.image.displayHeight;
+    const maxDim = Math.ceil(Math.max(screen.width || 1920, screen.height || 1080) * (window.devicePixelRatio || 1));
+    const k = Math.min(1, maxDim / Math.max(fw, fh), gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(fw, fh));
+    this.w = Math.max(1, Math.round(fw * k)); this.h = Math.max(1, Math.round(fh * k));
+    this.rs = k < 1 ? { resizeWidth: this.w, resizeHeight: this.h, resizeQuality: "high" } : undefined;
 
     const levels = Math.floor(Math.log2(Math.max(this.w, this.h))) + 1;
     this.tex = gl.createTexture();
@@ -404,7 +492,8 @@ class SharpBackground {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.uniform2f(this.u.tex, this.w, this.h);
 
-    this.upload(first.image);
+    if (this.rs) { const b = await createImageBitmap(first.image, this.rs); this.upload(b); b.close(); }
+    else this.upload(first.image);
     const firstDur = first.image.duration;
     first.image.close?.();
     this.size();
@@ -438,7 +527,11 @@ class SharpBackground {
   draw() {
     const gl = this.gl;
     if (!gl || this.dead || gl.isContextLost()) return;
-    if (this.cur) { this.upload(this.cur); this.cur = null; }
+    if (this.cur) {
+      this.upload(this.cur);
+      if (this.curOwned) { try { this.cur.close(); } catch {} }
+      this.cur = null; this.curOwned = false;
+    }
     if (!this.canvas.isConnected) document.body.prepend(this.canvas);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.uniform2f(this.u.outSz, this.canvas.width, this.canvas.height);
@@ -462,18 +555,20 @@ class SharpBackground {
   frameMs(d) { const ms = (d || 0) / 1000; return ms < 20 ? 100 : ms; }
 
   async animate(dec, n, firstDur) {
-    const keep = this.w * this.h * 4 * n <= 192 * 1024 * 1024;
+    const keep = this.w * this.h * 4 * n <= 128 * 1024 * 1024;
     const durs = [this.frameMs(firstDur)];
     try {
       if (keep) {
-        this.bitmaps[0] = await createImageBitmap((await dec.decode({ frameIndex: 0 })).image);
+        const f0 = (await dec.decode({ frameIndex: 0 })).image;
+        this.bitmaps[0] = await createImageBitmap(f0, this.rs);
+        f0.close();
         let decoded = 1, done = false;
         (async () => {
           try {
             for (let i = 1; i < n && !this.dead; i++) {
               const { image } = await dec.decode({ frameIndex: i });
               durs[i] = this.frameMs(image.duration);
-              this.bitmaps[i] = await createImageBitmap(image);
+              this.bitmaps[i] = await createImageBitmap(image, this.rs);
               image.close();
               decoded = i + 1;
             }
@@ -483,7 +578,7 @@ class SharpBackground {
         while (!this.dead) {
           for (let i = 0; i < Math.max(1, decoded) && !this.dead; i++) {
             if (document.hidden) { await new Promise((r) => document.addEventListener("visibilitychange", r, { once: true })); }
-            if (this.bitmaps[i]) { this.cur = this.bitmaps[i]; this.dirty = true; }
+            if (this.bitmaps[i]) { this.cur = this.bitmaps[i]; this.curOwned = false; this.dirty = true; }
             await this.sleep(durs[i] || 100);
             if (i === decoded - 1 && !done) { await this.sleep(20); i--; }
           }
@@ -494,8 +589,9 @@ class SharpBackground {
             const t0 = performance.now();
             const { image } = await dec.decode({ frameIndex: i });
             if (document.hidden) { await new Promise((r) => document.addEventListener("visibilitychange", r, { once: true })); }
-            if (this.cur && this.cur.close) this.cur.close();
-            this.cur = image; this.dirty = true;
+            if (this.cur && this.curOwned) { try { this.cur.close(); } catch {} }
+            if (this.rs) { this.cur = await createImageBitmap(image, this.rs); image.close(); } else this.cur = image;
+            this.curOwned = true; this.dirty = true;
             await this.sleep(Math.max(0, this.frameMs(image.duration) - (performance.now() - t0)));
           }
         }
@@ -511,7 +607,7 @@ class SharpBackground {
     if (this.onResize) window.removeEventListener("resize", this.onResize);
     for (const b of this.bitmaps) { try { b && b.close(); } catch {} }
     this.bitmaps = [];
-    try { this.cur && this.cur.close && this.cur.close(); } catch {}
+    try { this.curOwned && this.cur && this.cur.close && this.cur.close(); } catch {}
     try { this.dec && this.dec.close(); } catch {}
     try { this.gl && this.gl.getExtension("WEBGL_lose_context")?.loseContext(); } catch {}
     this.canvas?.remove();
@@ -520,8 +616,8 @@ class SharpBackground {
 
 module.exports = class NitroShield {
   constructor() {
-    this.s = migrateBg(Object.assign({}, DEFAULTS, BdApi.Data.load(NAME, "settings")));
-    Object.assign(this.s, KEYBIND_DEFAULTS);
+    this.s = migrateLimit(migrateBg(Object.assign({}, DEFAULTS, BdApi.Opsex?.newUser ? NEW_USER_DEFAULTS : {}, BdApi.Data.load(NAME, "settings"))));
+    for (const k in KEYBIND_DEFAULTS) if (!accelValid(this.s[k])) this.s[k] = KEYBIND_DEFAULTS[k];
     this.localUrls = {};
     this.listeners = [];
     this.observer = null;
@@ -537,7 +633,7 @@ module.exports = class NitroShield {
 
   static early() {
     const tmp = Object.create(NitroShield.prototype);
-    tmp.s = migrateBg(Object.assign({}, DEFAULTS, BdApi.Data.load(NAME, "settings")));
+    tmp.s = migrateLimit(migrateBg(Object.assign({}, DEFAULTS, BdApi.Data.load(NAME, "settings"))));
     tmp.localUrls = {};
     tmp.timers = {};
     tmp.UserStore = { getCurrentUser: () => null };
@@ -566,6 +662,7 @@ module.exports = class NitroShield {
     }
     this.UserStore = W.getStore("UserStore");
     this.EmojiStore = W.getStore("EmojiStore");
+    this.StickersStore = W.getStore("StickersStore") || W.getStore("StickerStore");
     this.SelectedGuildStore = W.getStore("SelectedGuildStore");
     this.SelectedChannelStore = W.getStore("SelectedChannelStore");
     this.MessageStore = W.getStore("MessageStore");
@@ -589,11 +686,14 @@ module.exports = class NitroShield {
     run("patchNetwork", () => this.patchNetwork());
     run("patchSend", () => this.patchSend());
     run("patchFileInputs", () => this.patchFileInputs());
+    this.cxOk = false;
+    try { window.OPSEC?.compress?.available().then((ok) => { this.cxOk = !!ok; }, () => {}); } catch {}
     run("patchDispatcher", () => this.patchDispatcher());
     run("applyCss", () => this.applyCss());
     run("applyTextColor", () => this.applyTextColor());
     run("refreshLocal", () => this.refreshLocal().then(() => this.applyCss()).catch((e) => console.error(NAME, e)));
     run("deletedMessages", () => { for (const e of this.log) if (e.type === "delete" && e.raw) this.deletedIds.add(e.id); this.scheduleDeletedCss(); });
+    run("patchProfileBadges", () => this.patchProfileBadges());
     run("startBadgeObserver", () => this.startBadgeObserver());
     run("startTagObserver", () => this.startTagObserver());
     run("startHoverCheck", () => this.startHoverCheck());
@@ -601,26 +701,46 @@ module.exports = class NitroShield {
     run("patchNotifications", () => this.patchNotifications());
     run("startPrivacy", () => this.startPrivacy());
     run("patchVolumeMenu", () => this.patchVolumeMenu());
+    run("filesCss", () => BdApi.DOM.addStyle(`${NAME}-files`, FILES_CSS));
+    run("startFileCards", () => this.startFileCards());
+    run("startPickerFix", () => this.startPickerFix());
   }
 
   stop() {
+    BdApi.DOM.removeStyle(NAME + "-emprev");
+    this.pickObs?.disconnect(); this.pickObs = null;
+    if (this.pickRaf) cancelAnimationFrame(this.pickRaf);
+    BdApi.DOM.removeStyle(NAME + "-picker");
+    document.querySelectorAll("[data-ns-pickclear]").forEach((e) => e.removeAttribute("data-ns-pickclear"));
     try { delete window.OPSEC_KEYS; } catch { window.OPSEC_KEYS = undefined; }
     this.unpatchVolumeMenu();
     BdApi.Patcher.unpatchAll(NAME);
+    BdApi.Patcher.unpatchAll(NAME + "-badges");
+    try { this.UPS?.emitChange?.(); } catch {}
     BdApi.DOM.removeStyle(NAME);
     BdApi.DOM.removeStyle(`${NAME}-deleted`);
     BdApi.DOM.removeStyle(`${NAME}-textcolor`);
+    BdApi.DOM.removeStyle(`${NAME}-files`);
     document.body.classList.remove("ns-blur", "ns-bg-on", "ns-bg-canvas");
     if (NitroShield.__bg) { NitroShield.__bg.token++; NitroShield.__bg.r?.dispose(); NitroShield.__bg = null; }
     for (const [type, fn] of this.listeners) document.removeEventListener(type, fn, true);
     this.listeners = [];
     this.observer?.disconnect();
     this.observer = null;
+    try { this.cardObs && this.cardObs.disconnect(); } catch {}
+    this.cardObs = null;
+    for (const e of document.querySelectorAll(".ns-fc, .ns-em")) e.remove();
+    for (const e of document.querySelectorAll("[data-ns-em]")) { e.style.display = ""; delete e.dataset.nsEm; }
+    for (const e of document.querySelectorAll("[data-ns-fc-hidden]")) { e.style.display = ""; delete e.dataset.nsFcHidden; }
+    document.querySelector(".ns-upbox")?.remove();
     this.tagObs?.disconnect();
     this.tagObs = null;
     this.clearObs?.disconnect();
     this.clearObs = null;
     if (this.clearSoon) window.removeEventListener("resize", this.clearSoon);
+    clearInterval(this.callIv);
+    document.querySelectorAll("[data-ns-callbg]").forEach((e) => e.removeAttribute("data-ns-callbg"));
+    document.querySelectorAll("[data-ns-callhide]").forEach((e) => e.removeAttribute("data-ns-callhide"));
     document.querySelectorAll("[data-ns-clear]").forEach((e) => e.removeAttribute("data-ns-clear"));
     document.querySelectorAll("[data-ns-flat]").forEach((e) => e.removeAttribute("data-ns-flat"));
     document.querySelectorAll("[data-ns-quest]").forEach((e) => e.removeAttribute("data-ns-quest"));
@@ -628,15 +748,165 @@ module.exports = class NitroShield {
     document.querySelectorAll("[data-ns-panel],[data-ns-mask]").forEach((e) => { e.removeAttribute("data-ns-panel"); e.removeAttribute("data-ns-mask"); });
     this.stopPrivacy();
     this.closeCenter();
+    if (this.timers.clearRaf) cancelAnimationFrame(this.timers.clearRaf);
     Object.values(this.timers).forEach(clearTimeout);
     this.timers = {};
     this.removeBadges();
   }
 
+  async memoryReport(m) {
+    const MB = (b) => Math.round(b / 1048576);
+    const js = performance.memory ? MB(performance.memory.usedJSHeapSize) : null;
+    const nodes = document.getElementsByTagName("*").length;
+    let canvasMB = 0;
+    for (const c of document.querySelectorAll("canvas")) canvasMB += (c.width * c.height * 4) / 1048576;
+    let imgMB = 0, imgs = 0;
+    for (const i of document.images) if (i.complete && i.naturalWidth) { imgs++; imgMB += (i.naturalWidth * i.naturalHeight * 4) / 1048576; }
+    const videos = document.querySelectorAll("video").length;
+    const bg = NitroShield.__bg && NitroShield.__bg.r;
+    const bgMB = bg ? MB(bg.w * bg.h * 4 * (1 + (bg.bitmaps || []).filter(Boolean).length) * 1.34) : 0;
+    const known = m.gpuMB !== undefined;
+    const urls = new Set();
+    const grab = (v) => { for (const x of String(v || "").matchAll(/url\(["']?([^"')]+)["']?\)/g)) if (!/^data:image\/svg/.test(x[1])) urls.add(x[1]); };
+    for (const el of [document.documentElement, document.body, ...document.querySelectorAll('body > *:not(script):not(style), #app-mount, #app-mount > *, [class*="bg_"], [class*="background"]')]) {
+      if (!el) continue;
+      grab(getComputedStyle(el).backgroundImage); grab(getComputedStyle(el, "::before").backgroundImage); grab(getComputedStyle(el, "::after").backgroundImage);
+    }
+    const cache = NitroShield.__bgSizes || (NitroShield.__bgSizes = new Map());
+    const sizes = await Promise.all([...urls].slice(0, 6).map((u) => cache.has(u) ? cache.get(u) : new Promise((res) => {
+      const i = new Image(); let done = false;
+      const fin = (v) => { if (done) return; done = true; cache.set(u, v); i.onload = i.onerror = null; i.removeAttribute("src"); res(v); };
+      i.onload = () => fin({ w: i.naturalWidth, h: i.naturalHeight, gif: /\.gif|image\/gif/i.test(u) });
+      i.onerror = () => fin(null); setTimeout(() => fin(null), 3000); i.src = u;
+    })));
+    const bgPics = sizes.filter(Boolean).map((x) => `${x.w}\u00d7${x.h}${x.gif ? " GIF" : ""} (~${Math.round((x.w * x.h * 4) / 1048576)} MB)`);
+    const lines = [
+      `Discord page ${m.rendererMB} MB` + (js !== null ? ` (code ${js} MB, pictures ~${Math.round(imgMB)} MB in ${imgs}, ${nodes.toLocaleString()} page parts, ${videos} videos)` : ""),
+      known ? `Graphics ${m.gpuMB} MB, OpsexCord core ${m.mainMB} MB${m.mainHeapMB != null ? ` (code ${m.mainHeapMB} MB${m.mainBuffersMB != null ? `, data buffers ${m.mainBuffersMB} MB` : ""})` : ""}, helpers ${m.helpersMB} MB` + (m.otherWindowsMB ? `, other windows ${m.otherWindowsMB} MB` : "") : "",
+      `Background pictures: ${bgPics.length ? bgPics.join(", ") : "none found"}${bgMB ? `, sharp background ~${bgMB} MB` : ""}, effect canvases ~${Math.round(canvasMB)} MB`,
+      m.processes && m.processes.length ? "Biggest: " + m.processes.slice(0, 3).map((p) => `${p.name || p.type} ${p.mb} MB`).join(", ") : "",
+      `Whole app ${m.totalMB} MB`
+    ].filter(Boolean);
+    console.log(NAME, "memory:", lines.join(" | "), m.processes || "");
+    BdApi.UI.showToast(lines.join("\n"), { type: "info", timeout: 12000 });
+  }
+
+  startPickerFix() {
+    BdApi.DOM.addStyle(NAME + "-picker", `html body [data-ns-pickclear][data-ns-pickclear],html body [data-ns-pickclear][data-ns-pickclear]::before,html body [data-ns-pickclear][data-ns-pickclear]::after{background:transparent !important;background-color:transparent !important;background-image:none !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:none !important;border-color:transparent !important;}`);
+    const PANELS = "#gif-picker-tab-panel,#emoji-picker-tab-panel,#sticker-picker-tab-panel,#soundboard-picker-tab-panel";
+    const fix = () => {
+      this.pickRaf = 0;
+      const tab = document.querySelector(PANELS);
+      if (!tab) return;
+      let pick = tab;
+      while (pick.parentElement && pick.parentElement !== document.body && pick.parentElement.getBoundingClientRect().width < 760) pick = pick.parentElement;
+      const pr = pick.getBoundingClientRect();
+      if (!pr.width) return;
+      const mark = (el) => { if (el && el.nodeType === 1 && !el.hasAttribute("data-ns-pickclear")) el.setAttribute("data-ns-pickclear", ""); };
+      for (let el = pick.parentElement; el && el !== document.body; el = el.parentElement) {
+        if (el.matches('[class*="layerContainer"]') || el.id === "app-mount") break;
+        if (el.getBoundingClientRect().width > pr.width + 40) mark(el);
+      }
+      const ys = [pr.top + 40, pr.top + pr.height / 2, pr.bottom - 30];
+      const xs = [pr.left - 120, pr.left - 500, Math.max(10, pr.left - 1100)];
+      for (const y of ys) for (const x of xs) {
+        if (x < 0) continue;
+        for (const el of document.elementsFromPoint(x, y)) {
+          if (el === document.body || el === document.documentElement || el.id === "app-mount") break;
+          if (el.contains(pick) || pick.contains(el)) continue;
+          if (el.querySelector('[data-list-id="chat-messages"],[role="textbox"],nav,[class*="sidebar"]')) break;
+          const r = el.getBoundingClientRect();
+          if (Math.abs(r.top - pr.top) < 60 && Math.abs(r.bottom - pr.bottom) < 90 && r.width > pr.width + 200) mark(el);
+        }
+      }
+    };
+    this.pickObs = new MutationObserver(() => {
+      if (!this.pickRaf && document.querySelector(PANELS)) this.pickRaf = requestAnimationFrame(fix);
+    });
+    this.pickObs.observe(document.body, { childList: true, subtree: true });
+  }
+
   patchPremium() {
     BdApi.Patcher.after(NAME, this.UserStore, "getCurrentUser", (_, __, user) => {
-      if (user && this.s.fakePremium) user.premiumType = 2;
+      if (!user) return;
+      if (this.realPremium === undefined) this.realPremium = user.premiumType || 0;
+      if (this.s.fakePremium) user.premiumType = 2;
     });
+    this.patchEmojiLocks();
+    this.patchStickerLocks();
+    this.patchStreamLocks();
+  }
+
+  patchStreamLocks() {
+    if (!this.s.fakePremium) return;
+    const W = BdApi.Webpack, done = [];
+    const mod = W.getByKeys("canStreamQuality") || W.getByKeys("canStreamHighQuality") || W.getByKeys("canStreamMidQuality");
+    for (const k of ["canStreamQuality", "canStreamHighQuality", "canStreamMidQuality", "canUseHighVideoUploadQuality"]) {
+      if (!mod || typeof mod[k] !== "function") continue;
+      const before = mod[k];
+      BdApi.Patcher.instead(NAME, mod, k, () => true);
+      if (mod[k] !== before) done.push(k);
+    }
+    console.log(`[${NAME}] stream quality: ${done.length ? "unlocked via " + done.join(", ") : "Discord's quality checks weren't found (OpsexCord's own picker still raises the quality)"}`);
+  }
+
+  patchStickerLocks() {
+    if (!this.s.stickerLinks) return;
+    const W = BdApi.Webpack;
+    const mod = W.getByKeys("getStickerSendability") || W.getByKeys("isSendableSticker");
+    const done = [];
+    if (mod && typeof mod.getStickerSendability === "function") {
+      const real = mod.getStickerSendability.bind(mod);
+      this.stickerOk = (sticker, user, channel) => { try { return real(sticker, user, channel) === 0; } catch { return false; } };
+      const before = mod.getStickerSendability;
+      BdApi.Patcher.instead(NAME, mod, "getStickerSendability", () => 0);
+      if (mod.getStickerSendability !== before) done.push("getStickerSendability");
+    }
+    if (mod && typeof mod.isSendableSticker === "function") {
+      const realIs = mod.isSendableSticker.bind(mod);
+      if (!this.stickerOk) this.stickerOk = (sticker, user, channel) => { try { return !!realIs(sticker, user, channel); } catch { return false; } };
+      const before = mod.isSendableSticker;
+      BdApi.Patcher.instead(NAME, mod, "isSendableSticker", () => true);
+      if (mod.isSendableSticker !== before) done.push("isSendableSticker");
+    }
+    console.log(`[${NAME}] sticker locks: ${done.length ? "unlocked via " + done.join(", ") : "Discord's sticker checks weren't found (picker stays locked)"}`);
+  }
+
+  stickerLinksFor(channelId, ids) {
+    const keep = [], links = [];
+    const user = this.UserStore.getCurrentUser();
+    const channel = this.ChannelStore && this.ChannelStore.getChannel(channelId);
+    for (const id of ids || []) {
+      const st = this.StickersStore && this.StickersStore.getStickerById && this.StickersStore.getStickerById(id);
+      const real = this.realPremium === undefined ? 0 : this.realPremium;
+      const gid = st && (st.guild_id ?? st.guildId);
+      const ok = !st ? true
+        : this.stickerOk ? this.stickerOk(st, Object.assign(Object.create(Object.getPrototypeOf(user)), user, { premiumType: real }), channel)
+        : (!!real || !gid || gid === (channel && (channel.guild_id ?? channel.guildId)));
+      const fmt = st && (st.format_type ?? st.formatType);
+      if (ok || !st || fmt === 3) { keep.push(id); if (!ok && fmt === 3) this.toast("That sticker is animated (Lottie) and can't be sent as a picture.", "warning"); continue; }
+      links.push(`https://media.discordapp.net/stickers/${id}.${fmt === 4 ? "gif" : "png"}?size=160&name=${encodeURIComponent(st.name || "sticker")}`);
+    }
+    return { keep, links };
+  }
+
+  patchEmojiLocks() {
+    if (!this.s.emojiLinks) return;
+    const W = BdApi.Webpack;
+    const done = [];
+    const swap = (obj, key, fn) => {
+      if (!obj || typeof obj[key] !== "function") return;
+      const before = obj[key];
+      BdApi.Patcher.instead(NAME, obj, key, fn);
+      if (obj[key] !== before) done.push(key);
+    };
+    const perms = W.getByKeys("canUseEmojisEverywhere") || W.getByKeys("canUseAnimatedEmojis");
+    for (const k of ["canUseEmojisEverywhere", "canUseAnimatedEmojis"]) swap(perms, k, () => true);
+    swap(W.getByKeys("getEmojiUnavailableReason"), "getEmojiUnavailableReason", () => null);
+    swap(W.getByKeys("isEmojiDisabled"), "isEmojiDisabled", () => false);
+    swap(W.getByKeys("isEmojiPremiumLocked"), "isEmojiPremiumLocked", () => false);
+    console.log(`[${NAME}] emoji locks: ${done.length ? "unlocked via " + done.join(", ") : "Discord's lock checks weren't found (picker stays locked, links still work)"}`);
+    this.emojiUnlocked = done;
   }
 
   raiseMax(el, depth = 0) {
@@ -705,6 +975,7 @@ module.exports = class NitroShield {
       const url = typeof args[0] === "string" ? args[0] : args[0]?.url;
       const method = args[1]?.method || (typeof args[0] === "object" ? args[0]?.method : "GET");
       if (blocked(url) || swallowed(method, url)) return Promise.resolve(new Response(null, { status: 204 }));
+      if (args[1] && args[1].body != null) { const b = this.fixStickerBody(method, url, args[1].body); if (b !== args[1].body) args = [args[0], Object.assign({}, args[1], { body: b }), ...args.slice(2)]; }
       return orig.apply(that, args);
     });
 
@@ -713,12 +984,37 @@ module.exports = class NitroShield {
       xhr.__nsBlocked = blocked(url);
       xhr.__nsFake = swallowed(args[0], url);
       xhr.__nsUrl = url;
+      xhr.__nsMethod = args[0];
     });
     BdApi.Patcher.instead(NAME, XMLHttpRequest.prototype, "send", (xhr, args, orig) => {
       if (xhr.__nsBlocked) { try { xhr.abort(); } catch {} return; }
       if (xhr.__nsFake) return this.fakeXhrSuccess(xhr);
+      if (args[0] != null) { const b = this.fixStickerBody(xhr.__nsMethod, xhr.__nsUrl, args[0]); if (b !== args[0]) args = [b]; }
       return orig.apply(xhr, args);
     });
+  }
+
+  fixStickerBody(method, url, body) {
+    try {
+      if (!this.s.stickerLinks || String(method || "").toUpperCase() !== "POST") return body;
+      const m = /\/channels\/(\d+)\/messages(\?|$)/.exec(String(url || ""));
+      if (!m) return body;
+      const fix = (json) => {
+        const data = JSON.parse(json);
+        if (!data || !Array.isArray(data.sticker_ids) || !data.sticker_ids.length) return json;
+        const { keep, links } = this.stickerLinksFor(m[1], data.sticker_ids);
+        if (!links.length) return json;
+        if (keep.length) data.sticker_ids = keep; else delete data.sticker_ids;
+        data.content = [data.content || "", ...links].filter(Boolean).join("\n");
+        return JSON.stringify(data);
+      };
+      if (typeof body === "string") return fix(body);
+      if (typeof FormData !== "undefined" && body instanceof FormData && typeof body.get("payload_json") === "string") {
+        const before = body.get("payload_json"), after = fix(before);
+        if (after !== before) body.set("payload_json", after);
+      }
+    } catch (e) { console.warn(NAME, "sticker rewrite failed", e); }
+    return body;
   }
 
   fakeXhrSuccess(xhr) {
@@ -739,11 +1035,32 @@ module.exports = class NitroShield {
   patchSend() {
     if (!this.MessageActions) return console.warn(NAME, "message module not found");
 
+    if (this.s.stickerLinks && typeof this.MessageActions.sendStickers === "function") {
+      BdApi.Patcher.instead(NAME, this.MessageActions, "sendStickers", (that, args, orig) => {
+        const [channelId, ids, text, ...rest] = args;
+        const { keep, links } = this.stickerLinksFor(channelId, ids);
+        if (!links.length) return orig.apply(that, args);
+        const content = [typeof text === "string" ? text : "", ...links].filter(Boolean).join("\n");
+        if (keep.length) orig.call(that, channelId, keep, "", ...rest);
+        return this.MessageActions.sendMessage(channelId, { content, tts: false, invalidEmojis: [], validNonShortcutEmojis: [] });
+      });
+    }
+
     BdApi.Patcher.instead(NAME, this.MessageActions, "sendMessage", (that, args, orig) => {
       const [channelId, msg, ...rest] = args;
       if (!msg || typeof msg.content !== "string") return orig.apply(that, args);
 
       let content = msg.content;
+      if (this.s.stickerLinks) {
+        const opt = rest[1];
+        if (opt && Array.isArray(opt.stickerIds) && opt.stickerIds.length) {
+          const { keep, links } = this.stickerLinksFor(channelId, opt.stickerIds);
+          if (links.length) {
+            content = [content, ...links].filter(Boolean).join("\n");
+            rest[1] = Object.assign({}, opt, { stickerIds: keep });
+          }
+        }
+      }
 
       if (this.s.stripLinkTrackers) {
         content = content.replace(/https?:\/\/[^\s<>]+/g, (link) => this.cleanUrl(link));
@@ -751,12 +1068,31 @@ module.exports = class NitroShield {
 
       if (this.s.emojiLinks) {
         const currentGuild = this.SelectedGuildStore.getGuildId();
-        content = content.replace(/<(a?):(\w+):(\d+)>/g, (m, animated, name, id) => {
+        const urls = [];
+        const text = content.replace(/<(a?):(\w+):(\d+)>/g, (m, animated, name, id) => {
           const emoji = this.EmojiStore.getCustomEmojiById?.(id);
-          if (emoji && emoji.guildId === currentGuild) return m;
-          const ext = animated ? "gif" : "webp";
-          return `https://cdn.discordapp.com/emojis/${id}.${ext}?size=48&name=${name}`;
+          if (this.realPremium) return m;
+          if (emoji && emoji.guildId === currentGuild && !animated) return m;
+          urls.push({ name, url: `https://cdn.discordapp.com/emojis/${id}.${animated ? "gif" : "webp"}?size=48&name=${name}` });
+          return "\u0000" + (urls.length - 1) + "\u0000";
         });
+        if (!urls.length) content = text;
+        else if (urls.length > 3) content = text.replace(/\u0000(\d+)\u0000/g, (m, i) => `[${urls[+i].name}](${urls[+i].url})`);
+        else {
+          const bare = text.replace(/\u0000\d+\u0000/g, "").replace(/[ \t]{2,}/g, " ").trim();
+          const parts = [...(bare ? [bare] : []), ...urls.map((u) => u.url)];
+          if (parts.length === 1) content = parts[0];
+          else {
+            (async () => {
+              for (let i = 0; i < parts.length; i++) {
+                const m = { ...msg, content: parts[i] };
+                if (i > 0) delete m.messageReference;
+                await orig.call(that, channelId, m, ...rest);
+              }
+            })();
+            return Promise.resolve();
+          }
+        }
       }
 
       if (this.s.splitLongMessages && content.length > 2000) {
@@ -816,56 +1152,66 @@ module.exports = class NitroShield {
       if (!files?.length) return;
 
       const limit = this.s.maxNativeMB * 1024 * 1024;
-      const isBig = (f) => this.s.bigUploads && f.size > limit;
+      const isBig = (f) => (this.s.compressBig || this.s.bigUploads) && f.size > limit;
       const needsClean = (f) => this.s.stripExif && IMG_TYPES.test(f.type);
+      const needsStrip = (f) => this.s.stripMedia && this.cxOk && this.mediaKind(f) && this.mediaKind(f) !== "gif";
 
       const list = [...files];
-      if (!list.some((f) => isBig(f) || needsClean(f))) return;
+      if (!list.some((f) => isBig(f) || needsClean(f) || needsStrip(f))) return;
 
       e.preventDefault();
       e.stopImmediatePropagation();
       const target = e.target;
       const type = e.type;
+      const channelId = this.SelectedChannelStore.getChannelId();
 
       const cleaned = [];
       for (const f of list) {
-        try { cleaned.push(needsClean(f) ? await this.cleanFile(f) : f); }
+        try {
+          if (isBig(f)) cleaned.push(f);
+          else if (needsClean(f)) cleaned.push(await this.cleanFile(f));
+          else if (needsStrip(f)) cleaned.push(await this.stripMediaFile(f, limit));
+          else cleaned.push(f);
+        }
         catch (err) { console.error(NAME, err); cleaned.push(f); }
       }
 
-      const big = cleaned.filter(isBig);
       const small = cleaned.filter((f) => !isBig(f));
-
-      if (small.length) {
-        const dt = new DataTransfer();
-        small.forEach((f) => dt.items.add(f));
-        let ev;
-        if (type === "change") {
-          target.files = dt.files;
-          ev = new Event("change", { bubbles: true });
-        } else if (type === "drop") {
-          ev = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt });
-        } else {
-          ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt });
+      const big = [];
+      for (const f of cleaned.filter(isBig)) {
+        if (!this.s.compressBig) { big.push(f); continue; }
+        const bar = this.uploadBar(f, "Compressing");
+        try {
+          const out = await this.compressFile(f, Math.floor(limit * 0.95), (p) => bar.set(p));
+          small.push(...out.files);
+          const total = out.files.reduce((n, x) => n + x.size, 0);
+          bar.done(`Shrunk to ${fmtSize(total)}${out.note ? " (" + out.note + ")" : ""}`);
+        } catch (err) {
+          console.warn(NAME, "couldn't compress", f.name, err);
+          if (this.s.bigUploads) { bar.fail(`${err.message}. Uploading it as a link instead.`); big.push(f); }
+          else bar.fail(err.message);
         }
-        ev.__nsHandled = true;
-        target.dispatchEvent(ev);
-      } else if (type === "change") {
-        target.value = "";
       }
 
-      const channelId = this.SelectedChannelStore.getChannelId();
+      if (small.length) this.giveToDiscord(small, type, target, channelId);
+      else if (type === "change") target.value = "";
+
       for (const file of big) {
+        const bar = this.uploadBar(file);
         try {
-          this.toast(`Uploading ${file.name} (${(file.size / 1048576).toFixed(1)} MB)…`);
-          const url = await this.uploadExternal(file);
-          this.MessageActions.sendMessage(channelId, {
-            content: url, tts: false, invalidEmojis: [], validNonShortcutEmojis: []
-          });
-          this.toast("Uploaded and sent!", "success");
+          const url = await this.uploadExternal(file, (p) => bar.set(p));
+          const info = { n: file.name.slice(0, 120), s: String(file.size), t: file.type || "" };
+          let link = url;
+          if (/^video\//.test(file.type) && file.size > 95 * 1048576) {
+            try { const w = await this.videoPage(file, url); link = w.page; info.v = url; if (w.thumb) info.p = w.thumb; }
+            catch (e) { console.warn(NAME, "couldn't make the video page, sending the plain link", e); }
+          }
+          bar.sending();
+          await this.sendLink(channelId, this.s.bigAsFiles || info.v ? `${link}#${new URLSearchParams(info)}` : link);
+          bar.done();
         } catch (err) {
           console.error(NAME, err);
-          this.toast(`Upload failed: ${err.message}`, "error");
+          bar.fail(err.message);
         }
       }
     };
@@ -874,6 +1220,112 @@ module.exports = class NitroShield {
       document.addEventListener(t, handler, true);
       this.listeners.push([t, handler]);
     }
+  }
+
+  giveToDiscord(files, type, target, channelId) {
+    const dt = new DataTransfer();
+    files.forEach((f) => dt.items.add(f));
+    if (channelId && this.SelectedChannelStore.getChannelId() !== channelId) {
+      BdApi.UI.showToast("Switched channels while compressing \u2014 drop the file again", { type: "warning" });
+      return;
+    }
+    let ev;
+    if (type === "change" && target?.isConnected) {
+      target.files = dt.files;
+      ev = new Event("change", { bubbles: true });
+    } else {
+      if (!target?.isConnected || type === "change") target = document.querySelector('[class*="channelTextArea"] [role="textbox"]') || document.querySelector('[role="textbox"]');
+      if (!target) { BdApi.UI.showToast("Couldn't find the chat box to add the file to", { type: "error" }); return; }
+      ev = type === "drop"
+        ? new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })
+        : new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt });
+    }
+    ev.__nsHandled = true;
+    target.dispatchEvent(ev);
+  }
+
+  mediaKind(file) {
+    const t = file.type || "";
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    return t === "image/gif" || ext === "gif" ? "gif"
+      : /^video\//.test(t) || /^(mp4|mov|mkv|webm|avi|m4v|wmv|flv|ts|3gp)$/.test(ext) ? "video"
+      : /^audio\//.test(t) || /^(mp3|wav|flac|m4a|ogg|opus|aac|wma)$/.test(ext) ? "audio" : null;
+  }
+
+  async stripMediaFile(file, limit) {
+    const cx = window.OPSEC?.compress;
+    const job = await cx.begin({ name: file.name, filePath: cx.pathFor(file), size: file.size });
+    try {
+      if (!job?.ok) throw new Error(job?.error || "couldn't start");
+      if (job.needBytes) {
+        const CH = 8 * 1048576;
+        for (let i = 0; i < file.size; i += CH) await cx.chunk(job.id, new Uint8Array(await file.slice(i, i + CH).arrayBuffer()));
+      }
+      const r = await cx.run(job.id, { kind: "strip", target: limit, name: file.name, type: file.type });
+      if (!r?.ok || !Array.isArray(r.files) || !r.files[0]) throw new Error(r?.error || "cleaning failed");
+      const x = r.files[0];
+      let name = file.name;
+      if (this.s.randomizeFilenames) name = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("") + "." + (file.name.split(".").pop() || "mp4").toLowerCase();
+      return new File([x.data], name, { type: file.type || x.type, lastModified: Date.now() });
+    } catch (err) {
+      if (job?.ok) cx.cancel(job.id);
+      BdApi.UI.showToast(`Couldn't remove hidden info from ${file.name}, sent as is`, { type: "warning" });
+      throw err;
+    }
+  }
+
+  async compressFile(file, target, onProgress) {
+    const t = file.type || "";
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (/^image\//.test(t) && t !== "image/gif" && ext !== "gif") return this.compressImage(file, target, onProgress);
+    const kind = t === "image/gif" || ext === "gif" ? "gif"
+      : /^video\//.test(t) || /^(mp4|mov|mkv|webm|avi|m4v|wmv|flv|ts)$/.test(ext) ? "video"
+      : /^audio\//.test(t) || /^(mp3|wav|flac|m4a|ogg|opus|aac|wma)$/.test(ext) ? "audio" : null;
+    if (!kind) throw new Error("This kind of file can't be shrunk");
+    const cx = window.OPSEC?.compress;
+    if (!cx || !(await cx.available())) throw new Error("Video compression needs ffmpeg (run: npm install ffmpeg-static, then restart)");
+    const job = await cx.begin({ name: file.name, filePath: cx.pathFor(file), size: file.size });
+    if (!job?.ok) throw new Error(job?.error || "Couldn't start compressing");
+    const off = cx.onProgress((d) => { if (d.id === job.id) onProgress(d.p); });
+    try {
+      if (job.needBytes) {
+        const CH = 8 * 1048576;
+        for (let i = 0; i < file.size; i += CH) {
+          if (!(await cx.chunk(job.id, new Uint8Array(await file.slice(i, i + CH).arrayBuffer())))) throw new Error("Couldn't read the file");
+        }
+      }
+      const r = await cx.run(job.id, { kind, target, name: file.name, quality: this.s.videoQuality, maxParts: this.s.splitLong ? 10 : 1 });
+      if (!r?.ok) throw new Error(r?.error || "Compression failed");
+      if (!Array.isArray(r.files)) {
+        BdApi.UI.showToast("compress.js is outdated: fully close OpsexCord (tray too) and reopen it", { type: "warning", timeout: 8000 });
+        r.files = [{ data: r.data, name: r.name, type: r.type }];
+      }
+      console.log(NAME, "compressed", file.name, "->", r.files.map((x) => `${x.name} ${fmtSize(x.data.byteLength ?? x.data.length)}`), r.note);
+      return { files: r.files.map((x) => new File([x.data], x.name, { type: x.type, lastModified: Date.now() })), note: r.note };
+    } catch (err) {
+      cx.cancel(job.id);
+      throw err;
+    } finally { off?.(); }
+  }
+
+  async compressImage(file, target, onProgress) {
+    const bmp = await createImageBitmap(file);
+    const base = file.name.replace(/\.[^.]+$/, "") || "image";
+    try {
+      for (const scale of [1, 0.85, 0.7, 0.55, 0.42, 0.32, 0.24]) {
+        const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+        const c = new OffscreenCanvas(w, h);
+        const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(bmp, 0, 0, w, h);
+        for (const quality of [0.9, 0.8, 0.68]) {
+          onProgress(Math.min(0.95, (1 - scale) + quality * 0.05));
+          const blob = await c.convertToBlob({ type: "image/webp", quality });
+          if (blob.size <= target) {
+            return { files: [new File([blob], base + (blob.type === "image/webp" ? ".webp" : ".png"), { type: blob.type, lastModified: Date.now() })], note: scale < 1 ? `${w}\u00d7${h}` : "" };
+          }
+        }
+      }
+    } finally { bmp.close?.(); }
+    throw new Error("Couldn't get the picture small enough");
   }
 
   async cleanFile(file) {
@@ -893,7 +1345,82 @@ module.exports = class NitroShield {
     return new File([blob], name, { type: blob.type, lastModified: Date.now() });
   }
 
-  async uploadExternal(file) {
+  uploadBar(file, verb) {
+    let box = document.querySelector(".ns-upbox");
+    if (!box) { box = document.createElement("div"); box.className = "ns-upbox"; document.body.append(box); }
+    const row = document.createElement("div"); row.className = "ns-up";
+    const name = document.createElement("div"); name.className = "ns-up-name"; name.textContent = file.name;
+    const info = document.createElement("div"); info.className = "ns-up-info"; info.textContent = `${fmtSize(file.size)} \u00b7 starting\u2026`;
+    const track = document.createElement("div"); track.className = "ns-up-track";
+    const fill = document.createElement("div"); fill.className = "ns-up-fill"; track.append(fill);
+    row.append(name, info, track); box.append(row);
+    const end = (cls, text, ms) => { row.classList.add(cls); info.textContent = text; setTimeout(() => { row.remove(); if (!box.childElementCount) box.remove(); }, ms); };
+    return {
+      set: (p) => { fill.style.width = Math.round(p * 100) + "%"; info.textContent = `${fmtSize(file.size)} \u00b7 ${verb ? verb + " " : ""}${Math.round(p * 100)}%`; },
+      sending: () => { fill.style.width = "100%"; info.textContent = `${fmtSize(file.size)} \u00b7 uploaded, sending\u2026`; },
+      done: (m) => { fill.style.width = "100%"; end("ok", m || "Sent", m ? 4000 : 2500); },
+      fail: (m) => end("bad", "Failed: " + String(m || "").slice(0, 160), 8000)
+    };
+  }
+
+  async sendLink(channelId, content) {
+    const has = () => { try { const ms = this.MessageStore && this.MessageStore.getMessages(channelId); const arr = ms && (ms.toArray ? ms.toArray() : ms._array) || []; return arr.some((m) => typeof m.content === "string" && m.content.includes(content.split("#")[0]) && m.state !== "SEND_FAILED"); } catch { return false; } };
+    let err = null;
+    try { await this.MessageActions.sendMessage(channelId, { content, tts: false, invalidEmojis: [], validNonShortcutEmojis: [] }); }
+    catch (e) { err = e; console.warn(NAME, "Discord's send failed, trying the API directly", e); }
+    if (!err) {
+      for (let i = 0; i < 16 && !has(); i++) await new Promise((r) => setTimeout(r, 250));
+      if (has()) return;
+      console.warn(NAME, "link didn't show up in the chat; posting it directly");
+    }
+    const auth = BdApi.Webpack.getByKeys("getToken", "getId") || BdApi.Webpack.getByKeys("getToken");
+    let token = null;
+    try { token = auth && auth.getToken(); } catch {}
+    const res = await fetch(`/api/v9/channels/${channelId}/messages`, { method: "POST", credentials: "include",
+      headers: Object.assign({ "Content-Type": "application/json" }, token ? { Authorization: token } : {}),
+      body: JSON.stringify({ content, nonce: ((BigInt(Date.now()) - 1420070400000n) << 22n).toString(), tts: false, flags: 0 }) });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(`Discord refused the message (${res.status}${j && j.message ? ": " + j.message : ""})`);
+    }
+  }
+
+  async videoPage(file, videoUrl) {
+    const probe = await new Promise((resolve) => {
+      const v = document.createElement("video");
+      const src = URL.createObjectURL(file);
+      const done = (r) => { URL.revokeObjectURL(src); resolve(r); };
+      v.muted = true; v.preload = "auto"; v.src = src;
+      v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
+      v.onseeked = () => {
+        try {
+          const scale = Math.min(1, 1280 / (v.videoWidth || 1280));
+          const c = document.createElement("canvas");
+          c.width = Math.round((v.videoWidth || 1280) * scale); c.height = Math.round((v.videoHeight || 720) * scale);
+          c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+          c.toBlob((b) => done({ w: v.videoWidth, h: v.videoHeight, blob: b }), "image/jpeg", 0.85);
+        } catch { done({ w: v.videoWidth, h: v.videoHeight, blob: null }); }
+      };
+      v.onerror = () => done({ w: 1280, h: 720, blob: null });
+      setTimeout(() => done({ w: v.videoWidth || 1280, h: v.videoHeight || 720, blob: null }), 15000);
+    });
+    let thumb = "";
+    if (probe.blob) { try { thumb = await this.uploadExternal(new File([probe.blob], "thumb.jpg", { type: "image/jpeg" })); } catch {} }
+    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const t = esc(file.name), v = esc(videoUrl), type = esc(file.type || "video/mp4");
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${t}</title>` +
+      `<meta property="og:title" content="${t}"><meta property="og:type" content="video.other">` +
+      (thumb ? `<meta property="og:image" content="${esc(thumb)}">` : "") +
+      `<meta property="og:video" content="${v}"><meta property="og:video:url" content="${v}"><meta property="og:video:secure_url" content="${v}">` +
+      `<meta property="og:video:type" content="${type}"><meta property="og:video:width" content="${probe.w || 1280}"><meta property="og:video:height" content="${probe.h || 720}">` +
+      `<meta name="twitter:card" content="player"><meta name="theme-color" content="#5865f2"></head>` +
+      `<body style="margin:0;background:#000"><video src="${v}" controls style="width:100%;max-height:100vh"></video></body></html>`;
+    const page = await this.uploadExternal(new File([html], "video.html", { type: "text/html" }));
+    if (!/\.html?$/i.test(new URL(page).pathname)) throw new Error("the host changed the page into another file type");
+    return { page, thumb };
+  }
+
+  async uploadExternal(file, onProgress) {
     const fd = new FormData();
     fd.append("reqtype", "fileupload");
     let url;
@@ -905,15 +1432,118 @@ module.exports = class NitroShield {
     }
     fd.append("fileToUpload", file, file.name);
 
-    let res;
-    try {
-      res = await (BdApi.Net?.fetch ?? fetch)(url, { method: "POST", body: fd });
-    } catch (e) {
-      res = await fetch(url, { method: "POST", body: fd });
-    }
-    const text = (await res.text()).trim();
-    if (!text.startsWith("http")) throw new Error(text.slice(0, 120) || `HTTP ${res.status}`);
+    const text = await new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open("POST", url);
+      x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+      x.onload = () => (x.status >= 200 && x.status < 300 ? resolve(String(x.responseText || "").trim()) : reject(new Error(`the host answered ${x.status}: ${String(x.responseText || "").slice(0, 80)}`)));
+      x.onerror = () => reject(new Error("couldn't reach the host (update main.js and fully restart)"));
+      x.send(fd);
+    });
+    if (!text.startsWith("http")) throw new Error(text.slice(0, 120) || "no link returned");
     return text;
+  }
+
+  startFileCards() {
+    if (!this.s.bigAsFiles && !this.s.emojiLinks && !this.s.stickerLinks) return;
+    if (this.s.emojiLinks || this.s.stickerLinks) BdApi.DOM.addStyle(NAME + "-emprev", `[id^="chat-messages-"]:has([id^="message-content-"] a[href*="/emojis/"]) [id^="message-accessories-"] > :has(:is(img,video)[src*="emojis/"]),[id^="chat-messages-"]:has([id^="message-content-"] a[href*="/stickers/"]) [id^="message-accessories-"] > :has(:is(img,video)[src*="stickers/"]){display:none !important;}`);
+    const run = () => {
+      this.cardT = 0;
+      try { if (this.s.bigAsFiles) this.drawFileCards(); } catch (e) { console.error(NAME, "file cards", e); }
+      try { if (this.s.emojiLinks || this.s.stickerLinks) this.drawFakeEmoji(); } catch (e) { console.error(NAME, "fake emoji", e); }
+    };
+    this.cardObs = new MutationObserver(() => { if (!this.cardT) this.cardT = setTimeout(run, 120); });
+    this.cardObs.observe(document.body, { childList: true, subtree: true });
+    run();
+  }
+  drawFakeEmoji() {
+    for (const a of document.querySelectorAll('[id^="message-content-"] a[href*="/emojis/"], [id^="message-content-"] a[href*="/stickers/"]')) {
+      if (a.dataset.nsEm || a.closest(".ns-fc")) continue;
+      let u;
+      try { u = new URL(a.href); } catch { continue; }
+      const em = /^\/emojis\/(\d+)\.(\w+)$/.exec(u.pathname), st = /^\/stickers\/(\d+)\.(\w+)$/.exec(u.pathname);
+      if (!/(^|\.)discordapp\.(com|net)$/.test(u.hostname) || (!em && !st)) continue;
+      a.dataset.nsEm = "1";
+      const box = a.closest('[id^="message-content-"]');
+      const name = u.searchParams.get("name") || "emoji";
+      const img = document.createElement("img");
+      img.alt = em ? `:${name}:` : name; img.title = img.alt; img.draggable = false;
+      if (em) {
+        const rest = [...box.childNodes].filter((n) => !(n.nodeType === 1 && (n.matches("a[href*='/emojis/']") || n.classList.contains("ns-em")))).map((n) => n.textContent).join("").trim();
+        img.className = "ns-em emoji" + (rest ? "" : " jumboable ns-em-big");
+        img.src = `https://cdn.discordapp.com/emojis/${em[1]}.${em[2] === "gif" ? "gif" : "webp"}?size=${rest ? 48 : 96}&quality=lossless`;
+      } else {
+        img.className = "ns-em ns-sticker";
+        img.src = u.origin + u.pathname + "?size=320";
+      }
+      a.style.display = "none";
+      a.after(img);
+    }
+    for (const a of document.querySelectorAll('[id^="message-content-"] a[data-ns-em]:not([data-ns-em-done])')) {
+      const li = a.closest('[id^="chat-messages-"]');
+      const id = (/\/(?:emojis|stickers)\/(\d+)\./.exec(a.href) || [])[1];
+      if (!li || !id) continue;
+      const acc = li.querySelector('[id^="message-accessories-"]');
+      if (!acc) continue;
+      for (const e of acc.children) {
+        if (e.dataset.nsFcHidden || !e.querySelector(`[src*="${id}"]`)) continue;
+        e.dataset.nsFcHidden = "1"; e.style.display = "none"; a.dataset.nsEmDone = "1";
+      }
+    }
+  }
+  drawFileCards() {
+    for (const a of document.querySelectorAll('[id^="message-content-"] a[href*="catbox.moe/"]')) {
+      if (a.dataset.nsFcHidden || a.closest(".ns-fc")) continue;
+      let u;
+      try { u = new URL(a.href); } catch { continue; }
+      if (!/^(files|litter)\.catbox\.moe$/.test(u.hostname) || !/^\/[\w-]+\.[\w]+$/.test(u.pathname)) continue;
+      const meta = new URLSearchParams(u.hash.slice(1));
+      const file = /^https:\/\/(files|litter)\.catbox\.moe\//.test(meta.get("v") || "") ? meta.get("v") : u.origin + u.pathname;
+      const poster = /^https:\/\/(files|litter)\.catbox\.moe\//.test(meta.get("p") || "") ? meta.get("p") : "";
+      const name = meta.get("n") || u.pathname.slice(1);
+      const size = Number(meta.get("s")) || 0;
+      const ext = (u.pathname.split(".").pop() || "").toLowerCase();
+      const type = meta.get("t") || "";
+      const kind = meta.get("v") || /^video\//.test(type) || /^(mp4|webm|mov|m4v|mkv)$/.test(ext) ? "video"
+        : /^audio\//.test(type) || /^(mp3|ogg|wav|flac|m4a|opus|aac)$/.test(ext) ? "audio"
+        : /^image\//.test(type) || /^(png|jpe?g|gif|webp|avif)$/.test(ext) ? "image" : "file";
+      if (a.nextElementSibling && a.nextElementSibling.classList.contains("ns-fc")) { a.dataset.nsFcHidden = "1"; a.style.display = "none"; continue; }
+      const card = this.fileCard(kind, file, name, size, u.hostname.startsWith("litter"), poster);
+      a.dataset.nsFcHidden = "1";
+      a.style.display = "none";
+      a.after(card);
+      const li = a.closest('[id^="chat-messages-"]');
+      if (li) for (const em of li.querySelectorAll('[class*="embedWrapper"], [class*="embed_"], [class*="imageWrapper"]')) {
+        if (em.closest(".ns-fc")) continue;
+        const html = em.innerHTML;
+        const ids = [u.pathname.slice(1), new URL(file).pathname.slice(1)];
+        if (ids.some((x) => html.includes(x))) { em.dataset.nsFcHidden = "1"; em.style.display = "none"; }
+      }
+    }
+  }
+  fileCard(kind, url, name, size, temporary, poster) {
+    const el = (t, cls, text) => { const e = document.createElement(t); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const wrap = el("div", "ns-fc ns-fc-" + kind);
+    if (kind === "video") {
+      const v = el("video"); v.controls = true; v.preload = "metadata"; v.src = url; v.playsInline = true;
+      if (poster) v.poster = poster;
+      wrap.append(v);
+    } else if (kind === "image") {
+      const i = el("img"); i.src = url; i.alt = name; i.loading = "lazy";
+      i.addEventListener("click", () => window.open(url, "_blank"));
+      wrap.append(i);
+    }
+    const bar = el("div", "ns-fc-bar");
+    const icon = el("div", "ns-fc-icon", kind === "video" ? "\uD83C\uDFAC" : kind === "audio" ? "\uD83C\uDFB5" : kind === "image" ? "\uD83D\uDDBC\uFE0F" : "\uD83D\uDCC4");
+    const txt = el("div", "ns-fc-text");
+    const nm = el("a", "ns-fc-name", name); nm.href = url; nm.target = "_blank"; nm.rel = "noreferrer noopener";
+    txt.append(nm, el("div", "ns-fc-size", (size ? fmtSize(size) : "") + (temporary ? (size ? " \u00b7 " : "") + "temporary link" : "")));
+    const dl = el("a", "ns-fc-dl"); dl.href = url; dl.target = "_blank"; dl.rel = "noreferrer noopener"; dl.title = "Download";
+    dl.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.59l3.3-3.3a1 1 0 1 1 1.4 1.42l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.42l3.3 3.3V4a1 1 0 0 1 1-1zM5 19a1 1 0 1 0 0 2h14a1 1 0 1 0 0-2H5z"/></svg>';
+    bar.append(icon, txt, dl);
+    if (kind === "audio") { const au = el("audio"); au.controls = true; au.preload = "metadata"; au.src = url; wrap.append(bar, au); }
+    else wrap.append(bar);
+    return wrap;
   }
 
   patchDispatcher() {
@@ -1486,8 +2116,9 @@ module.exports = class NitroShield {
     const me = this.UserStore.getCurrentUser()?.id;
     const q = (u) => u.replace(/"/g, "%22");
     const avatar = this.localUrl(this.s.avatarUrl);
-    const background = this.localUrl(this.s.backgroundUrl);
-    const bgRaw = this.s.backgroundUrl;
+    const themed = document.body.classList.contains("opx-theme-on");
+    const background = themed ? "" : this.localUrl(this.s.backgroundUrl);
+    const bgRaw = themed ? "" : this.s.backgroundUrl;
     const bgKey = typeof bgRaw === "string" && bgRaw.startsWith("local:") ? bgRaw.split(":")[1] : null;
     this.syncBackground(background, bgKey);
     this.measureBackground(background, bgKey);
@@ -1516,6 +2147,10 @@ body.ns-bg-on :is(hr,[role="separator"],[class*="divider"]:empty){background:tra
 body.ns-bg-on ::-webkit-scrollbar-thumb{background:transparent !important;}
 body.ns-bg-on *:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2) !important;}
 body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !important;border-color:transparent !important;backdrop-filter:none !important;}
+body.ns-bg-on [data-ns-callbg],body.ns-bg-on [data-ns-callbg]::before,body.ns-bg-on [data-ns-callbg]::after{background:transparent !important;background-color:transparent !important;background-image:none !important;box-shadow:none !important;}
+body.ns-bg-on [data-ns-callhide]{opacity:0 !important;}
+body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="privateChannelCall"],[class*="callWrapper"],[class*="callBody"],[class*="callHeader"],[class*="videoGrid"],[class*="participantsGrid"],[class*="voiceChannelEffects"],[class*="fullScreenLayers"],[class*="noChat"]){background:transparent !important;background-color:transparent !important;background-image:none !important;}
+body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="privateChannelCall"]) :is([class*="gradientTop"],[class*="gradientBottom"],[class*="gradientContainer"]){background:none !important;opacity:0 !important;}
 `;
     }
     {
@@ -1525,11 +2160,11 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
         const k = amt(this.s.readOutlineAmt, 60) / 100;
         if (k > 0) {
           const lightHalo = this.s.textColorOn && /^#[0-9a-f]{6}$/i.test(String(this.s.textColor)) && this.hexLuma(this.s.textColor) < 0.08;
-          const c = `${lightHalo ? "rgba(255,255,255," : "rgba(0,0,0,"}${(0.25 + 0.7 * k).toFixed(2)})`;
-          shadows.push(`0 0 2px ${c}`, `0 0 3px ${c}`, `0 1px 3px ${c}`);
+          const c = `${lightHalo ? "rgba(255,255,255," : "rgba(0,0,0,"}${Math.min(1, 0.4 + 0.75 * k).toFixed(2)})`;
+          shadows.push(`0 0.5px 2.5px ${c}`);
         }
       }
-      const g = this.s.readGlow !== false ? amt(this.s.readGlowAmt, 30) : 0;
+      const g = this.s.readGlow !== false && !themed && background ? amt(this.s.readGlowAmt, 30) : 0;
       if (g > 0) {
         const r = (3 + g * 0.12).toFixed(1), pct = Math.round(35 + g * 0.45);
         const plain = [...shadows, `0 0 ${r}px currentColor`].join(",");
@@ -1539,6 +2174,7 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
         css += `#app-mount *{text-shadow:${shadows.join(",")};}\n`;
       }
     }
+    this.shadowOn = /#app-mount \*\{text-shadow/.test(css);
     css += `body [data-ns-noshadow]{text-shadow:none !important;}\n`;
     if (this.s.hideUpsells) {
       css += `[class*="premiumPromo"],[class*="nitroUpsell"],[class*="upsell"]{display:none !important;}\n`;
@@ -1589,6 +2225,7 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
     const id = `${NAME}-textcolor`;
     BdApi.DOM.removeStyle(id);
     const hex = String(this.s.textColor || "");
+    if (document.body.classList.contains("opx-theme-on")) return;
     if (!this.s.textColorOn || !/^#[0-9a-f]{6}$/i.test(hex)) return;
     const n = parseInt(hex.slice(1), 16);
     const rgb = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
@@ -1645,7 +2282,61 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
     this.save();
     this.pushConfig();
     this.publishKeys();
-    this.toast("Keybinds reset to defaults. Reopen settings to see them.", "success");
+    this.toast("Keybinds reset to defaults.", "success");
+  }
+
+  extKeybinds() {
+    const out = [];
+    const insts = (window.NitroLoader && window.NitroLoader.instances) || [];
+    const seen = new Set();
+    const add = (plugin, id, inst) => {
+      const k = plugin + ":" + id;
+      if (seen.has(k)) return;
+      seen.add(k);
+      const known = EXT_KEY_LABELS[k];
+      const pretty = String(id).replace(/(hot)?key$/i, "").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
+      out.push({
+        plugin, id, inst,
+        label: known || (plugin.replace(/([a-z])([A-Z])/g, "$1 $2") + (pretty ? ": " + pretty.toLowerCase() : "")),
+        get: () => {
+          const live = inst && inst.s && inst.s[id];
+          if (typeof live === "string") return live;
+          const saved = BdApi.Data.load(plugin, "settings");
+          return saved && typeof saved[id] === "string" ? saved[id] : "";
+        }
+      });
+    };
+    for (const inst of insts) {
+      if (!inst || inst === this || !inst.s || typeof inst.s !== "object") continue;
+      const plugin = inst.constructor && inst.constructor.name;
+      if (!plugin || plugin === NAME) continue;
+      for (const id of Object.keys(inst.s)) {
+        if (!/(hotkey|Key)$/.test(id) || /api/i.test(id)) continue;
+        const v = inst.s[id];
+        if (typeof v === "string" && (v === "" || /^[\w+]+$/.test(v))) add(plugin, id, inst);
+      }
+    }
+    return out;
+  }
+
+  setExtKeybind(plugin, id, value) {
+    const ext = this.extKeybinds().find((x) => x.plugin === plugin && x.id === id);
+    if (!ext) return false;
+    if (value) {
+      const n = accelNorm(value);
+      const own = Object.keys(KEYBIND_DEFAULTS).find((k) => accelNorm(this.s[k]) === n);
+      const other = this.extKeybinds().find((x) => !(x.plugin === plugin && x.id === id) && x.get() && accelNorm(x.get()) === n);
+      const clash = own ? KEYBIND_LABELS[own] : other ? other.label : null;
+      if (clash) { this.toast(value.replace(/Control/g, "Ctrl") + " is already used for \"" + clash + "\".", "warning"); return false; }
+    }
+    if (ext.inst && ext.inst.s) {
+      ext.inst.s[id] = value;
+      if (typeof ext.inst.save === "function") ext.inst.save();
+      else BdApi.Data.save(plugin, "settings", ext.inst.s);
+    } else {
+      BdApi.Data.save(plugin, "settings", { ...(BdApi.Data.load(plugin, "settings") || {}), [id]: value });
+    }
+    return true;
   }
 
   publishKeys() {
@@ -1818,7 +2509,7 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
 
   checkFill(el, force) {
     if (!el || el.nodeType !== 1) return;
-    if (this.s.readOutline === false && this.s.readGlow === false) return;
+    if (!this.shadowOn) return;
     if (document.body.classList.contains("ns-blur")) return;
     const seen = this.fillSeen || (this.fillSeen = new WeakSet());
     if (!force && seen.has(el)) return;
@@ -1843,6 +2534,7 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
   startHoverCheck() {
     let last = null;
     const onOver = (e) => {
+      if (!this.shadowOn) return;
       const t = e.target;
       if (!t || !t.closest) return;
       const root = t.closest('[id^="chat-messages-"]') || t.closest("section") || t.closest("li");
@@ -1901,7 +2593,8 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
     if (el.nodeType !== 1 || el.hasAttribute("data-ns-clear")) return;
     if (!/^(DIV|SECTION|NAV|ASIDE|MAIN|HEADER|UL|OL|FORM)$/.test(el.tagName)) return;
     if (!el.closest("#app-mount")) return;
-    if (el.closest('[class*="layerContainer"],[role="dialog"],[class*="popout"],[class*="modal"],[class*="tooltip"],[class*="menu"],[id^="popout"]')) return;
+    const callArea = /call/i.test(el.className && el.className.baseVal === undefined ? el.className : "");
+    if (!callArea && el.closest('[class*="layerContainer"],[role="dialog"],[class*="popout"],[class*="modal"],[class*="tooltip"],[class*="menu"],[id^="popout"]')) return;
     const r = el.getBoundingClientRect();
     const column = r.width >= 48 && r.width < 200 && r.height >= window.innerHeight * 0.5;
     if (!column && (r.width < 200 || r.height < 36)) return;
@@ -1916,7 +2609,13 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
     const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
     if (!m) return;
     const parts = m[1].split(",").map(Number);
-    if ((parts.length > 3 ? parts[3] : 1) < (column ? 0.05 : 0.9)) return;
+    const alpha = parts.length > 3 ? parts[3] : 1;
+    if (alpha < (column ? 0.05 : 0.9)) {
+      const dark = parts[0] < 60 && parts[1] < 60 && parts[2] < 60;
+      if (!dark || alpha < 0.03 || !el.closest('main[class*="chatContent"], [class*="messagesWrapper"], [data-list-id="chat-messages"]')) return;
+      if (el.closest('form, [class*="embed"], [class*="code"], [class*="attachment"], [class*="reaction"], [class*="poll"], [class*="spoiler"], [class*="mention"], [class*="voiceMessage"], [class*="file"], [class*="searchResult"], [class*="newMessagesBar"], [class*="jumpToPresent"], [class*="typing"], [role="button"], button')) return;
+      if (el.querySelector('[role="textbox"]') || el.matches('li[id^="chat-messages-"], [class*="message_"], [class*="messageListItem"]')) return;
+    }
     el.setAttribute("data-ns-clear", "");
   }
 
@@ -1924,6 +2623,45 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
     const root = document.getElementById("app-mount");
     if (!root || !document.body.classList.contains("ns-bg-on")) return;
     for (const el of root.querySelectorAll("div,section,nav,aside,main,header,ul,ol,form")) this.clearCheck(el);
+    this.clearCallArea();
+  }
+
+  clearCallArea() {
+    const root = document.getElementById("app-mount");
+    if (!root) return;
+    const alphaOf = (cs) => { const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/); return m ? (m[1].split(",").map(Number)[3] ?? 1) : 0; };
+    const solid = (el) => { const cs = getComputedStyle(el); return alphaOf(cs) > 0.3 || (cs.backgroundImage !== "none" && !cs.backgroundImage.includes("url(")); };
+    const pseudoSolid = (el) => ["::before", "::after"].some((p) => { const cs = getComputedStyle(el, p); return cs.content !== "none" && (alphaOf(cs) > 0.3 || cs.backgroundImage !== "none"); });
+    const hangups = [...root.querySelectorAll('[aria-label="Disconnect"],[aria-label="Leave Call"],[aria-label="Hang Up"],[aria-label="End Call"],[aria-label="Leave call"]')]
+      .filter((b) => !b.closest('[class*="panels_"],[class*="sidebar_"]') && b.getBoundingClientRect().width > 0);
+    const found = [];
+    for (const btn of hangups) {
+      const br = btn.getBoundingClientRect();
+      let col = btn.parentElement;
+      while (col && col !== root && !col.querySelector('[data-list-id="chat-messages"]')) col = col.parentElement;
+      if (!col || col === root) continue;
+      const cr = col.getBoundingClientRect();
+      const ys = [Math.max(cr.top + 12, br.top - 60), br.top + br.height / 2, Math.max(cr.top + 8, br.top - 110)];
+      const xs = [cr.left + 24, cr.right - 24, cr.left + cr.width * 0.25];
+      for (const y of ys) for (const x of xs) {
+        for (const el of document.elementsFromPoint(x, y)) {
+          if (el === col || el.contains(col) || el === document.body || el === document.documentElement) break;
+          if (el.closest('[class*="layerContainer"]')) continue;
+          if (el.hasAttribute("data-ns-callbg") || el.hasAttribute("data-ns-callhide")) continue;
+          const r = el.getBoundingClientRect();
+          if (/^(CANVAS|VIDEO)$/.test(el.tagName)) {
+            if (r.width > cr.width * 0.8 && !(el.tagName === "VIDEO" && el.srcObject)) { el.setAttribute("data-ns-callhide", ""); found.push(el); }
+            continue;
+          }
+          if (solid(el) || pseudoSolid(el)) { el.setAttribute("data-ns-callbg", ""); found.push(el); }
+        }
+      }
+      for (let el = btn.parentElement; el && el !== col; el = el.parentElement) {
+        if (!el.hasAttribute("data-ns-callbg") && (solid(el) || pseudoSolid(el))) { el.setAttribute("data-ns-callbg", ""); found.push(el); }
+      }
+      if ((solid(col) || pseudoSolid(col)) && !col.hasAttribute("data-ns-callbg")) { col.setAttribute("data-ns-callbg", ""); found.push(col); }
+    }
+    if (found.length) console.log(NAME, "cleared call screen layers:", found.map((e) => e.tagName.toLowerCase() + "." + String(e.className && e.className.baseVal === undefined ? e.className : "").split(" ").join(".")));
   }
 
   tagAccountArea() {
@@ -1949,65 +2687,130 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
 
   startTagObserver() {
     const run = () => { this.timers.tag = null; try { this.tagLandmarks(); } catch (e) { console.error(NAME, "tagLandmarks failed", e); } };
-    this.tagObs = new MutationObserver((recs) => {
-      for (const rec of recs) {
-        for (const n of rec.addedNodes) {
-          try { this.tagLandmarks(n.nodeType === 1 ? n : n.parentElement); } catch (e) { console.error(NAME, "tagLandmarks failed", e); }
-        }
+    const pending = new Set();
+    const flush = () => {
+      this.timers.tagBatch = null;
+      const nodes = [...pending]; pending.clear();
+      const set = new Set(nodes);
+      for (const n of nodes) {
+        if (!n.isConnected) continue;
+        let up = n.parentElement, covered = false;
+        while (up) { if (set.has(up)) { covered = true; break; } up = up.parentElement; }
+        if (covered) continue;
+        try { this.tagLandmarks(n); } catch (e) { console.error(NAME, "tagLandmarks failed", e); }
       }
-      if (!this.timers.tag) this.timers.tag = setTimeout(run, 400);
+    };
+    this.tagObs = new MutationObserver((recs) => {
+      for (const rec of recs) for (const n of rec.addedNodes) { const el = n.nodeType === 1 ? n : n.parentElement; if (el) pending.add(el); }
+      if (pending.size > 400) { pending.clear(); if (!this.timers.tag) this.timers.tag = setTimeout(run, 400); return; }
+      if (!this.timers.tagBatch) this.timers.tagBatch = setTimeout(flush, 150);
+      const now = Date.now();
+      if (location.pathname !== this.tagPath) { this.tagPath = location.pathname; this.tagFull = now; clearTimeout(this.timers.tag); this.timers.tag = setTimeout(run, 600); }
+      else if (!this.timers.tag && now - (this.tagFull || 0) > 15000) { this.tagFull = now; this.timers.tag = setTimeout(run, 1500); }
     });
     this.tagObs.observe(document.body, { childList: true, subtree: true });
     const clear = () => { this.timers.clear = null; try { this.clearOpaque(); } catch (e) { console.error(NAME, "clearOpaque failed", e); } };
     this.clearSoon = (ms = 1200) => { if (!this.timers.clear) this.timers.clear = setTimeout(clear, ms); };
+    const later = new Set();
+    let lastPath = location.pathname, lastFull = 0;
+    const runLater = () => {
+      this.timers.clearRaf = 0;
+      const list = [...later]; later.clear();
+      for (const el of list) {
+        if (!el.isConnected) continue;
+        this.clearCheck(el);
+        if (el.__nsNew) { el.__nsNew = false; for (const d of el.querySelectorAll("div,section,nav,aside,main,header,ul,ol,form")) this.clearCheck(d); }
+      }
+      if (location.pathname !== lastPath) { lastPath = location.pathname; lastFull = Date.now(); this.clearSoon(250); }
+      else if (Date.now() - lastFull > 10000) { lastFull = Date.now(); this.clearSoon(1200); }
+    };
+    const queue = (el, isNew) => {
+      if (later.size >= 1500) return;
+      if (isNew) el.__nsNew = true;
+      later.add(el);
+      if (!this.timers.clearRaf) this.timers.clearRaf = requestAnimationFrame(runLater);
+    };
     this.clearObs = new MutationObserver((recs) => {
       if (!document.body.classList.contains("ns-bg-on")) return;
-      let attrChecks = 0;
       for (const rec of recs) {
-        if (rec.type === "attributes") { if (attrChecks++ < 40) this.clearCheck(rec.target); continue; }
-        for (const n of rec.addedNodes) {
-          if (n.nodeType !== 1) continue;
-          this.clearCheck(n);
-          for (const d of n.querySelectorAll("div,section,nav,aside,main,header,ul,ol,form")) this.clearCheck(d);
-        }
+        if (rec.type === "attributes") { if (rec.target.nodeType === 1 && !rec.target.hasAttribute("data-ns-clear")) queue(rec.target, false); continue; }
+        for (const n of rec.addedNodes) if (n.nodeType === 1) queue(n, true);
       }
-      this.clearSoon();
     });
     this.clearObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
     window.addEventListener("resize", this.clearSoon);
+    this.callIv = setInterval(() => { if (document.body.classList.contains("ns-bg-on")) this.clearCallArea(); }, 2000);
     run();
     this.clearSoon(300);
   }
 
   startBadgeObserver() {
     this.observer = new MutationObserver(() => {
-      if (this.rafPending) return;
+      if (this.rafPending || !this.s.badgesEnabled) return;
       this.rafPending = true;
-      requestAnimationFrame(() => {
-        this.rafPending = false;
-        this.injectBadges();
-      });
+      setTimeout(() => requestAnimationFrame(() => { this.rafPending = false; this.injectBadges(); }), 300);
     });
     this.observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  patchProfileBadges() {
+    const UPS = BdApi.Webpack.getStore("UserProfileStore");
+    if (!UPS || typeof UPS.getUserProfile !== "function") { console.warn(NAME, "UserProfileStore not found, using the fallback badges"); return; }
+    this.UPS = UPS;
+    this.badgeCache = new WeakMap();
+    BdApi.Patcher.after(NAME + "-badges", UPS, "getUserProfile", (_, args, ret) => {
+      if (!ret || !this.s.badgesEnabled) return ret;
+      const me = this.UserStore.getCurrentUser()?.id;
+      if (args[0] !== me) return ret;
+      const hit = this.badgeCache.get(ret);
+      if (hit && hit.sig === this.badgeSig) return hit.out;
+      const mine = PRESET_BADGES.filter((b) => this.s.badgePresets?.[b.key]).map((b) => ({ id: "opx_" + b.key, description: b.name, icon: b.hash }));
+      const real = (ret.badges || []).filter((b) => !String(b.id).startsWith("opx_"));
+      const have = new Set(real.map((b) => b.icon));
+      const out = Object.assign(Object.create(Object.getPrototypeOf(ret)), ret, { badges: [...real, ...mine.filter((b) => !have.has(b.icon))] });
+      this.badgeCache.set(ret, { sig: this.badgeSig, out });
+      return out;
+    });
+    this.badgeSig = Date.now();
+    this.profileBadgesOk = true;
+  }
+  refreshProfileBadges() {
+    this.badgeSig = Date.now();
+    try { this.UPS?.emitChange?.(); } catch {}
+  }
+  isMyProfile(el, me) {
+    for (let n = el, i = 0; n && i < 8; n = n.parentElement, i++) {
+      const k = Object.keys(n).find((x) => x.startsWith("__reactFiber$"));
+      for (let f = k && n[k], j = 0; f && j < 40; f = f.return, j++) {
+        const p = f.memoizedProps;
+        if (!p || typeof p !== "object") continue;
+        const id = p.user?.id || p.userId || p.displayProfile?.userId;
+        if (typeof id === "string" && /^\d{15,21}$/.test(id)) return id === me;
+      }
+    }
+    return false;
   }
 
   injectBadges() {
     if (!this.s.badgesEnabled) return;
     const me = this.UserStore.getCurrentUser()?.id;
     if (!me) return;
-    const badges = this.parseBadges();
+    let badges = this.parseBadges();
+    if (this.profileBadgesOk) badges = badges.filter((b) => !b.icon.startsWith(BADGE_CDN));
     if (!badges.length) return;
 
-    document.querySelectorAll('[aria-label="User Badges"], [class*="profileBadges"]').forEach((c) => {
+    document.querySelectorAll('[aria-label="User Badges"], [class*="profileBadges"], [class*="badgeList"], [class*="badges_"][role="group"]').forEach((c) => {
       if (c.querySelector("[data-ns-badge]")) return;
-      const root = c.closest('[role="dialog"], [class*="userPopout"], [class*="userProfile"]') || c.parentElement?.parentElement;
-      if (!root || !root.querySelector(`img[src*="/avatars/${me}/"], img[src*="${me}"]`)) return;
+      const root = c.closest('[role="dialog"], [class*="userPopout"], [class*="userProfile"], [class*="profile"]') || c.parentElement?.parentElement;
+      const mine = this.isMyProfile(c, me) || (root && root.querySelector(`img[src*="/avatars/${me}/"], img[src*="${me}"]`));
+      if (!mine) return;
       for (const b of badges) {
         const img = document.createElement("img");
         img.className = "ns-badge";
         img.src = b.icon;
         img.title = b.title || "";
         img.setAttribute("data-ns-badge", "1");
+        img.onerror = () => { img.style.display = "none"; console.warn(NAME, "badge picture didn't load:", b.title); };
         c.appendChild(img);
       }
     });
@@ -2024,8 +2827,9 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
         {
           type: "category", id: "nitro", name: "Nitro-style features", collapsible: true, shown: true,
           settings: [
-            { type: "switch", id: "fakePremium", name: "Unlock Nitro UI (client-side)", note: "Bigger text box, emoji picker, etc. Server-side checks are not changed.", value: this.s.fakePremium },
-            { type: "switch", id: "emojiLinks", name: "Emoji everywhere", note: "Converts other-server/animated emoji into image links when sending.", value: this.s.emojiLinks },
+            { type: "switch", id: "fakePremium", name: "Unlock Nitro UI (client-side)", note: "Bigger text box, emoji picker, and Discord's own screen share quality options (1080p / 1440p / Source, 60 fps). Server-side checks are not changed. Restart after changing.", value: this.s.fakePremium },
+            { type: "switch", id: "stickerLinks", name: "Stickers everywhere", note: "Removes the Nitro locks in the sticker picker, and sends other servers' stickers as image links. Animated vector (Lottie) stickers can't be turned into pictures. Restart after changing.", value: this.s.stickerLinks },
+            { type: "switch", id: "emojiLinks", name: "Emoji everywhere", note: "Removes the Nitro locks in the emoji picker, and sends other servers' / animated emoji as image links (they show as a small picture). Restart after changing.", value: this.s.emojiLinks },
             { type: "switch", id: "splitLongMessages", name: "Long messages (up to 4000 chars)", note: "Auto-splits into multiple 2000-char messages.", value: this.s.splitLongMessages },
             { type: "switch", id: "hideUpsells", name: "Hide Nitro upsells", value: this.s.hideUpsells }
           ]
@@ -2033,8 +2837,12 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
         {
           type: "category", id: "uploads", name: "Big file uploads", collapsible: true, shown: false,
           settings: [
-            { type: "switch", id: "bigUploads", name: "Upload big files to external host", note: "Files over the threshold go to Catbox/Litterbox and the link is sent.", value: this.s.bigUploads },
-            { type: "number", id: "maxNativeMB", name: "Threshold (MB)", note: "Free Discord limit is 10 MB.", value: this.s.maxNativeMB },
+            { type: "switch", id: "compressBig", name: "Shrink big files to fit Discord's limit", note: "Videos, pictures, GIFs and audio over the threshold are compressed on your computer, then sent as normal Discord attachments everyone can watch. Videos need ffmpeg (npm install ffmpeg-static).", value: this.s.compressBig },
+            { type: "switch", id: "splitLong", name: "Split long videos into parts", note: "Instead of squeezing a long video into one blurry file, it's cut into parts (up to 10) that each keep good quality, sent together in one message.", value: this.s.splitLong },
+            { type: "dropdown", id: "videoQuality", name: "Video quality", note: "High: sharpest that every device plays, but slower to make. AV1: sharpest of all at the same size, but some older phones can't play it.", value: this.s.videoQuality, options: [{ label: "Balanced (faster)", value: "balanced" }, { label: "High", value: "high" }, { label: "AV1 (sharpest, newer devices)", value: "av1" }] },
+            { type: "switch", id: "bigUploads", name: "Upload to external host if it can't be shrunk", note: "Files that can't be compressed (zips, or videos too long to fit) go to Catbox/Litterbox and the link is sent. Off = they're just not sent.", value: this.s.bigUploads },
+            { type: "switch", id: "bigAsFiles", name: "Show them as files", note: "Big-file links show as a video player, picture, or file card with a download button (only in OpsexCord; others see the link and Discord's preview). Restart after changing.", value: this.s.bigAsFiles },
+            { type: "number", id: "maxNativeMB", name: "Threshold (MB)", note: "Discord's free limit is 20 MB per file (it was 10 MB before August 2026).", value: this.s.maxNativeMB },
             {
               type: "dropdown", id: "uploadHost", name: "Host", value: this.s.uploadHost,
               options: [
@@ -2051,25 +2859,6 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
                 { label: "72 hours", value: "72h" }
               ]
             }
-          ]
-        },
-        {
-          type: "category", id: "custom", name: "Custom image / GIF", collapsible: true, shown: false,
-          settings: [
-            { type: "file", id: "avatarUrl", fileKey: "avatar", name: "Your avatar (image or GIF)", note: "Only you see it. Leave blank to disable.", value: this.s.avatarUrl },
-            { type: "file", id: "backgroundUrl", fileKey: "background", name: "App background (image or GIF)", note: "Covers the whole app, behind all icons and text. Only you see it.", value: this.s.backgroundUrl },
-            {
-              type: "dropdown", id: "bgFit", name: "Background fit", value: this.s.bgFit,
-              note: "Fit shows the whole image (empty space is filled with a blurred copy). Fill zooms in to cover the window and crops the edges. Stretch squashes it to the window.",
-              options: [
-                { label: "Fit: show the whole image", value: "fit" },
-                { label: "Fill: zoom to cover (crops)", value: "fill" },
-                { label: "Stretch to window", value: "stretch" }
-              ]
-            },
-            { type: "switch", id: "bgSharp", name: "Sharp background rendering", note: "Draws the background with a high-quality scaler instead of the browser's basic one, so small or low-resolution GIFs look much less blurry. Switches itself off if your graphics can't do it.", value: this.s.bgSharp },
-            { type: "number", id: "bgSmooth", name: "Background smoothing (0 to 100)", note: "How smooth an enlarged image looks. Higher = silkier but softer, lower = crisper. 35 is a good start.", value: this.s.bgSmooth },
-            { type: "number", id: "bgSharpen", name: "Background sharpening (0 to 100)", note: "Adds a little edge detail back after smoothing. Keep it low (0 to 30).", value: this.s.bgSharpen }
           ]
         },
         {
@@ -2100,7 +2889,7 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
         {
           type: "category", id: "badgeCat", name: "Client-side badges", collapsible: true, shown: false,
           settings: [
-            { type: "switch", id: "badgesEnabled", name: "Show custom badges on my profile", value: this.s.badgesEnabled },
+            { type: "switch", id: "badgesEnabled", name: "Show custom badges on my profile", note: "Only you see these, in OpsexCord. Discord gives out real badges itself, so other people can't see added ones.", value: this.s.badgesEnabled },
             ...PRESET_BADGES.map((b) => ({
               type: "switch", id: `badge_${b.key}`, name: b.name, value: !!this.s.badgePresets?.[b.key]
             })),
@@ -2108,16 +2897,10 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
           ]
         },
         {
-          type: "category", id: "keybinds", name: "Keybinds (view only)", collapsible: true, shown: true,
+          type: "category", id: "keybinds", name: "Keybinds", collapsible: true, shown: true,
           settings: [
-            ...[
-              ["panicKey", "Hides the window, mutes and blurs. Works even when Discord isn't focused."],
-              ["blurKey", ""], ["centerKey", ""],
-              ["lockKey", "Set / change / remove your PIN."],
-              ["linkKey", "Checks the link you copied."],
-              ["musicKey", "Music plugin."], ["recKey", "Recorder plugin. Also stops a recording in progress."],
-              ["fxToggle", "Ambience plugin."], ["fxTetris", "Ambience plugin."]
-            ].map(([id, note]) => ({ type: "button", id: "kb_" + id, name: KEYBIND_LABELS[id], note, label: KEYBIND_DEFAULTS[id].replace("Control", "Ctrl"), onClick: () => {} })),
+            ...Object.keys(KEYBIND_DEFAULTS).map((id) => ({ type: "keybind", id, name: KEYBIND_LABELS[id], value: this.s[id], live: () => this.s[id] })),
+            ...this.extKeybinds().map((x) => ({ type: "keybind", id: "ext:" + x.plugin + ":" + x.id, name: x.label, value: x.get(), live: x.get })),
             ...[
               ["Settings (Ambience)", "Ctrl+Alt+S"], ["Reload Discord", "Ctrl+R"], ["Music play / pause", "Media Play/Pause key"],
               ["Music next / previous", "Media Next / Previous keys"], ["Discord quick switcher", "Ctrl+K"], ["Tetris pause / exit", "P / Esc"]
@@ -2131,6 +2914,7 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
             { type: "switch", id: "hideTyping", name: "Hide my typing indicator", value: this.s.hideTyping },
             { type: "switch", id: "stripLinkTrackers", name: "Strip tracking from links I send", note: "Removes utm_*, fbclid, gclid, igshid, YouTube/Spotify \"si\", etc.", value: this.s.stripLinkTrackers },
             { type: "switch", id: "stripExif", name: "Strip image metadata before upload", note: "Removes EXIF/GPS/camera info from JPEG, PNG, WebP. JPEG/WebP are re-compressed slightly.", value: this.s.stripExif },
+            { type: "switch", id: "stripMedia", name: "Strip video and audio metadata before upload", note: "Removes the GPS location, phone model and recording date that phones put in videos and voice clips. No quality loss. Needs ffmpeg (npm install ffmpeg-static).", value: this.s.stripMedia },
             { type: "switch", id: "randomizeFilenames", name: "Randomize image filenames", value: this.s.randomizeFilenames },
             { type: "switch", id: "blurMode", name: "Blur mode", note: "Blurs names, messages, avatars and images until you hover.", value: this.s.blurMode },
             { type: "switch", id: "blockReadAck", name: "Don't mark channels as read on Discord's servers", note: "Channels show as unread again after a restart and on your other devices. If unread badges act strange, switch it off.", value: this.s.blockReadAck },
@@ -2155,7 +2939,15 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
               type: "button", id: "showMemory", name: "Current memory use", note: "Shows the Discord page and the whole app.", label: "Check",
               onClick: () => {
                 if (!window.OPSEC) return this.toast("Desktop bridge not loaded. Update main.js and preload.js.", "warning");
-                window.OPSEC.getMemory().then((m) => m && this.toast(`${m.rendererMB} MB Discord page, ${m.totalMB} MB whole app`)).catch(() => {});
+                window.OPSEC.getMemory().then((m) => m && this.memoryReport(m)).catch((e) => console.error(NAME, e));
+              }
+            },
+            {
+              type: "button", id: "trimNow", name: "Free memory now", label: "Free",
+              onClick: () => {
+                if (!window.OPSEC || !window.OPSEC.trimMemory) return this.toast("Update main.js and preload.js first.", "warning");
+                window.OPSEC.trimMemory();
+                setTimeout(() => window.OPSEC.getMemory().then((m) => m && this.memoryReport(m)).catch(() => {}), 2500);
               }
             },
             { type: "button", id: "reloadNow", name: "Reload Discord now", label: "Reload", onClick: () => (window.OPSEC ? window.OPSEC.reload() : location.reload()) }
@@ -2175,6 +2967,11 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
         }
       ],
       onChange: (_, id, value) => {
+        if (id.startsWith("ext:")) {
+          const [, plugin, key] = id.split(":");
+          if (!this.setExtKeybind(plugin, key, String(value || "").trim())) window.dispatchEvent(new CustomEvent("opsex-keys-changed"));
+          return;
+        }
         if (id.startsWith("hide_")) {
           this.s.hideParts = { ...this.s.hideParts, [id.slice(5)]: value };
           this.save();
@@ -2185,6 +2982,7 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
         if (id.startsWith("badge_")) {
           this.s.badgePresets = { ...this.s.badgePresets, [id.slice(6)]: value };
           this.save();
+          this.refreshProfileBadges();
           this.removeBadges();
           this.injectBadges();
           return;
@@ -2208,9 +3006,13 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
         if (id === "watchdogMB") value = Math.min(8000, Math.max(500, Math.round(value)));
         if (KEYBIND_DEFAULTS[id]) {
           value = String(value).trim();
-          if (!accelValid(value)) return;
-          const clash = Object.keys(KEYBIND_DEFAULTS).find((k) => k !== id && accelNorm(this.s[k]) === accelNorm(value));
-          if (clash) { this.toast(value + " is already used for \"" + KEYBIND_LABELS[clash] + "\".", "warning"); return; }
+          const revert = () => window.dispatchEvent(new CustomEvent("opsex-keys-changed"));
+          if (!accelValid(value)) { if (value) this.toast("That key can't be used for this one. Try Ctrl/Alt + a letter, number or F-key.", "warning"); revert(); return; }
+          const n = accelNorm(value);
+          const own = Object.keys(KEYBIND_DEFAULTS).find((k) => k !== id && accelNorm(this.s[k]) === n);
+          const ext = !own && this.extKeybinds().find((x) => x.get() && accelNorm(x.get()) === n);
+          const clash = own ? KEYBIND_LABELS[own] : ext ? ext.label : null;
+          if (clash) { this.toast(value.replace(/Control/g, "Ctrl") + " is already used for \"" + clash + "\".", "warning"); revert(); return; }
         }
         this.s[id] = value;
         this.save();
@@ -2219,6 +3021,7 @@ body.ns-bg-on [data-ns-flat]{background:transparent !important;box-shadow:none !
         if (id === "avatarUrl" || id === "backgroundUrl") this.refreshLocal().then(() => this.applyCss());
         else if (["hideUpsells", "blurMode", "bgFit", "bgSharp", "bgSmooth", "bgSharpen", "panelDark"].includes(id)) this.applyCss();
         if (id === "badges" || id === "badgesEnabled") {
+          this.refreshProfileBadges();
           this.removeBadges();
           this.injectBadges();
         }

@@ -1,14 +1,15 @@
-// @name OpsexCord
-// @author @geofeed on discord
+/**
+ * @name OpsexCord
+ * @author @geofeed on discord
+ */
 
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, desktopCapturer, session, shell, net, clipboard, components } = require("electron");
+const { nativeTheme, app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, desktopCapturer, session, shell, net, clipboard, components } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
 app.setName("OpsexCord");
 app.setAppUserModelId("OpsexCord");
 
-app.commandLine.appendSwitch("disable-gpu-shader-disk-cache");
 app.commandLine.appendSwitch("enable-features", "PlatformHEVCDecoderSupport");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 
@@ -50,9 +51,15 @@ const SHIFT_ICONS_JS = `
   if (window.__nsShiftIcons) return;
   window.__nsShiftIcons = true;
   const OFFSET = 138;
+  let seen = new WeakSet();
+  let lastW = window.innerWidth, timer = null;
   const apply = () => {
+    timer = null;
+    if (window.innerWidth !== lastW) { lastW = window.innerWidth; }
     const zone = window.innerWidth - OFFSET - 4;
     document.querySelectorAll('button, [role="button"], [aria-label]').forEach((el) => {
+      if (seen.has(el)) return;
+      seen.add(el);
       if (el.dataset.nsShifted === "1") return;
       if (el.closest('[data-ns-shifted="1"]')) return;
       const r = el.getBoundingClientRect();
@@ -63,9 +70,10 @@ const SHIFT_ICONS_JS = `
       el.dataset.nsShifted = "1";
     });
   };
+  const soon = () => { if (!timer) timer = setTimeout(apply, 400); };
   apply();
-  new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });
-  window.addEventListener("resize", apply);
+  new MutationObserver(soon).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("resize", () => { document.querySelectorAll('[data-ns-shifted="1"]').forEach((el) => { el.style.translate = ""; delete el.dataset.nsShifted; }); seen = new WeakSet(); soon(); });
 })();
 `;
 
@@ -120,6 +128,65 @@ const SHARE_QUALITY_JS = `
       PC.addTransceiver = function () { const t = o.apply(this, arguments); if (t && t.sender) senders.add(t.sender); return t; };
     }
   } catch (e) { console.warn("[OpsexCord] sender hooks not installed:", e); }
+
+  const shareKbps = () => {
+    const q = window.__nsShareQuality;
+    if (!q) return 0;
+    const h = q.height > 0 ? q.height : 1080, w = Math.round(h * 16 / 9), fps = q.fps || 30;
+    return Math.round(Math.min(20000, Math.max(2500, w * h * fps * 0.08 / 1000)));
+  };
+  const raiseSdp = (sdp) => {
+    const max = shareKbps();
+    if (!max || typeof sdp !== "string" || !window.__nsSharing) return sdp;
+    const min = Math.round(max * 0.4), start = Math.round(max * 0.7);
+    const parts = sdp.split(/(?=^m=)/m);
+    return parts.map((sec) => {
+      if (!/^m=video/.test(sec)) return sec;
+      sec = sec.replace(/^b=AS:\\d+\\r?\\n/gm, "").replace(/^b=TIAS:\\d+\\r?\\n/gm, "");
+      sec = sec.replace(/^(c=[^\\r\\n]*\\r?\\n)/m, "$1b=AS:" + max + "\\r\\nb=TIAS:" + (max * 1000) + "\\r\\n");
+      return sec.replace(/^(a=fmtp:\\d+ )([^\\r\\n]*)/gm, (m, head, params) => {
+        if (/apt=/.test(params)) return m;
+        const kept = params.split(";").filter((x) => x && !/^x-google-(max|min|start)-bitrate=/.test(x.trim()));
+        kept.push("x-google-max-bitrate=" + max, "x-google-min-bitrate=" + min, "x-google-start-bitrate=" + start);
+        return head + kept.join(";");
+      });
+    }).join("");
+  };
+  try {
+    for (const fn of ["setLocalDescription", "setRemoteDescription"]) {
+      const o = PC && PC[fn];
+      if (!o) continue;
+      PC[fn] = function (desc, ...rest) {
+        try {
+          if (desc && typeof desc.sdp === "string") {
+            const sdp = raiseSdp(desc.sdp);
+            if (sdp !== desc.sdp) { desc = { type: desc.type, sdp }; console.log("[OpsexCord] raised stream bitrate limit to " + shareKbps() + " kbps (" + fn + ")"); }
+          }
+        } catch (e) {}
+        return o.call(this, desc, ...rest);
+      };
+    }
+  } catch (e) { console.warn("[OpsexCord] bitrate hook not installed:", e); }
+  const last = new Map();
+  setInterval(async () => {
+    if (!window.__nsSharing) return;
+    for (const snd of [...senders]) {
+      try {
+        if (!snd.track || snd.track.readyState === "ended" || !isScreen(snd.track)) continue;
+        const stats = await snd.getStats();
+        stats.forEach((r) => {
+          if (r.type !== "outbound-rtp" || r.kind !== "video") return;
+          const prev = last.get(r.id);
+          last.set(r.id, { t: r.timestamp, b: r.bytesSent });
+          if (!prev || r.timestamp <= prev.t) return;
+          const mbps = ((r.bytesSent - prev.b) * 8 / ((r.timestamp - prev.t) / 1000) / 1e6).toFixed(1);
+          const why = r.qualityLimitationReason && r.qualityLimitationReason !== "none" ? r.qualityLimitationReason : "nothing";
+          console.log("[OpsexCord] sending: " + (r.frameWidth || "?") + "x" + (r.frameHeight || "?") + " @ " + Math.round(r.framesPerSecond || 0) + "fps, " + mbps + " Mbps, held back by: " + why + (r.encoderImplementation ? " (encoder: " + r.encoderImplementation + ")" : ""));
+        });
+      } catch (e) {}
+    }
+  }, 5000);
+
   setInterval(() => {
     if (!window.__nsSharing || !origSet) return;
     for (const s of [...senders]) {
@@ -160,7 +227,7 @@ const SHARE_QUALITY_JS = `
           c.width = { ideal: ww, max: ww };
         }
         await t.applyConstraints(c);
-        t.contentHint = "detail";
+        t.contentHint = q.hint === "motion" ? "motion" : "detail";
         t.__nsWant = c;
       } catch (e) { console.warn("[OpsexCord] share quality not applied:", e); }
     }
@@ -176,7 +243,8 @@ const SHARE_QUALITY_JS = `
         if (t.readyState !== "live") return;
         live = true;
         try {
-          if (t.contentHint !== "detail") t.contentHint = "detail";
+          const hint = q && q.hint === "motion" ? "motion" : "detail";
+          if (t.contentHint !== hint) t.contentHint = hint;
           const st = t.getSettings(), w = t.__nsWant;
           if (w && w.height && st.height && st.height < w.height.ideal * 0.9) {
             t.applyConstraints(w).catch(() => {});
@@ -424,11 +492,19 @@ const pageState = { inCall: false, sharing: false };
 let tray = null;
 let watchdogTimer = null;
 
+let baseCssKey = null;
+let baseCssOff = false;
+
 const fromDiscord = (e) =>
   !!mainWindow && e.sender === mainWindow.webContents && isDiscordUrl(e.senderFrame?.url || e.sender.getURL());
 
 const music = require("./music")({ getMainWindow: () => mainWindow, fromDiscord });
 require("./recorder")({ fromDiscord });
+require("./translate")({ fromDiscord });
+require("./themes")({ fromDiscord });
+require("./spell")({ fromDiscord, root: ROOT });
+require("./compress")({ fromDiscord });
+require("./ai")({ fromDiscord });
 
 const sanitizeConfig = (c) => {
   const out = {};
@@ -1041,12 +1117,25 @@ function registerPanicKey() {
 
 function memoryInfo() {
   const metrics = app.getAppMetrics();
-  const kb = (m) => (m && m.memory && m.memory.workingSetSize) || 0;
+  const kb = (m) => (m && m.memory && (m.memory.privateBytes || m.memory.workingSetSize)) || 0;
   const pid = mainWindow ? mainWindow.webContents.getOSProcessId() : -1;
-  return {
-    rendererMB: Math.round(kb(metrics.find((m) => m.pid === pid)) / 1024),
-    totalMB: Math.round(metrics.reduce((sum, m) => sum + kb(m), 0) / 1024)
-  };
+  const mb = (n) => Math.round(n / 1024);
+  const parts = { page: 0, gpu: 0, main: 0, otherWindows: 0, helpers: 0 };
+  for (const m of metrics) {
+    const v = kb(m);
+    if (m.pid === pid) parts.page += v;
+    else if (m.type === "GPU") parts.gpu += v;
+    else if (m.type === "Browser") parts.main += v;
+    else if (m.type === "Tab" || m.type === "Renderer") parts.otherWindows += v;
+    else parts.helpers += v;
+  }
+  const out = { rendererMB: mb(parts.page), totalMB: mb(metrics.reduce((sum, m) => sum + kb(m), 0)) };
+  for (const k of Object.keys(parts)) out[k + "MB"] = mb(parts[k]);
+  const mu = process.memoryUsage();
+  out.mainHeapMB = Math.round(mu.heapUsed / 1048576);
+  out.mainBuffersMB = Math.round((mu.arrayBuffers || mu.external || 0) / 1048576);
+  out.processes = metrics.map((m) => ({ type: m.type, name: m.name || m.serviceName || "", mb: mb(kb(m)) })).sort((a, b) => b.mb - a.mb);
+  return out;
 }
 
 function checkMemory() {
@@ -1082,7 +1171,31 @@ ipcMain.on("opsec:state", (e, st) => {
   pageState.sharing = !!st.sharing;
 });
 ipcMain.handle("opsec:memory", (e) => (fromDiscord(e) ? memoryInfo() : null));
+ipcMain.handle("opsec:lockicons", (e) => (fromDiscord(e) ? Object.values(lockIcons()) : []));
 ipcMain.on("opsec:panic", (e) => { if (fromDiscord(e)) panic(); });
+ipcMain.on("tl:basecss", async (e, off) => {
+  if (!fromDiscord(e) || !mainWindow) return;
+  const wc = mainWindow.webContents;
+  baseCssOff = !!off;
+  try {
+    if (baseCssOff && baseCssKey) { const k = baseCssKey; baseCssKey = null; await wc.removeInsertedCSS(k); }
+    else if (!baseCssOff && !baseCssKey) baseCssKey = await wc.insertCSS(readFile("public/css/discord-theme.css"));
+  } catch (err) { console.warn("[OpsexCord] base stylesheet toggle failed:", err && err.message); }
+});
+ipcMain.handle("tl:backdrop", (e, mode) => {
+  if (!fromDiscord(e) || !mainWindow || mainWindow.isDestroyed()) return { ok: false, error: "Rejected." };
+  const win = mainWindow, m = ["mica", "acrylic", "tabbed"].includes(mode) ? mode : "none";
+  try {
+    if (typeof win.setBackgroundMaterial !== "function" || process.platform !== "win32") {
+      return m === "none" ? { ok: true } : { ok: false, error: "This build of the app can't use Windows materials (needs Windows 11)." };
+    }
+    if (m === "none") { win.setBackgroundMaterial("none"); win.setBackgroundColor("#1e1f22"); nativeTheme.themeSource = "system"; }
+    else { nativeTheme.themeSource = "dark"; win.setBackgroundMaterial(m); win.setBackgroundColor("#00000000"); }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err).slice(0, 120) };
+  }
+});
 ipcMain.on("opsec:reload", (e) => { if (fromDiscord(e)) mainWindow.webContents.reload(); });
 
 const dnsP = require("dns").promises;
@@ -1889,6 +2002,7 @@ function createWindow() {
       preload: path.join(__dirname, "preload.js"),
       backgroundThrottling: false,
       autoplayPolicy: "no-user-gesture-required",
+      spellcheck: false,
       partition: "persist:nitroshield"
     }
   });
@@ -1919,6 +2033,15 @@ function createWindow() {
     });
   }
   win.on("focus", () => { if (overlayAlive() && lockWin.isVisible()) lockWin.focus(); });
+  let trimT = null;
+  const trimSoon = (ms) => {
+    clearTimeout(trimT);
+    trimT = setTimeout(() => { if (!win.isDestroyed() && !win.isFocused()) win.webContents.send("opsec:trim"); }, ms);
+  };
+  win.on("blur", () => trimSoon(60000));
+  win.on("minimize", () => trimSoon(3000));
+  win.on("hide", () => trimSoon(3000));
+  win.on("focus", () => clearTimeout(trimT));
 
   const ses = session.fromPartition("persist:nitroshield");
 
@@ -1942,10 +2065,90 @@ function createWindow() {
     (details, callback) => callback({ cancel: true })
   );
 
+  const UPLOAD_HOSTS = "https://catbox.moe https://litterbox.catbox.moe";
+  ses.webRequest.onHeadersReceived({ urls: ["*://*.discord.com/*", "*://catbox.moe/*", "*://litterbox.catbox.moe/*"] }, (details, callback) => {
+    const h = details.responseHeaders || {};
+    let host = "";
+    try { host = new URL(details.url).hostname; } catch {}
+    if (host === "catbox.moe" || host === "litterbox.catbox.moe") {
+      for (const k of Object.keys(h)) if (/^access-control-allow-/i.test(k)) delete h[k];
+      h["Access-Control-Allow-Origin"] = ["https://discord.com"];
+      h["Access-Control-Allow-Methods"] = ["POST, OPTIONS"];
+      h["Access-Control-Allow-Headers"] = ["*"];
+      return callback({ responseHeaders: h });
+    }
+    for (const k of Object.keys(h)) {
+      if (k.toLowerCase() !== "content-security-policy") continue;
+      h[k] = h[k].map((policy) => {
+        const parts = String(policy).split(";").map((p) => p.trim()).filter(Boolean);
+        const has = (name) => parts.some((p) => p.toLowerCase().startsWith(name + " ") || p.toLowerCase() === name);
+        const def = parts.find((p) => /^default-src(\s|$)/i.test(p));
+        const defSrc = def ? def.replace(/^default-src/i, "").trim() : "'self'";
+        for (const name of ["style-src", "font-src", "img-src", "media-src"]) {
+          if (!has(name)) parts.push(`${name} ${defSrc}${name === "style-src" ? " 'unsafe-inline'" : ""} data: blob:`);
+        }
+        return parts.map((t) => {
+          if (/^(img-src|font-src|media-src|style-src|style-src-elem)(\s|$)/i.test(t) && !/\shttps:(\s|$)/i.test(t)) return t + " https:";
+          if (/^connect-src(\s|$)/i.test(t) && !t.includes("catbox.moe")) return t + " " + UPLOAD_HOSTS;
+          return t;
+        }).join("; ");
+      });
+    }
+    callback({ responseHeaders: h });
+  });
+
   setupMedia(ses);
+
+  let recoverT = null, recoverTries = 0;
+  const offlinePage = (why, secs) => "data:text/html;charset=utf-8," + encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><title>OpsexCord</title><style>
+html,body{margin:0;height:100%;background:#1e1f22;color:#dbdee1;font:15px/1.5 "gg sans","Segoe UI",system-ui,sans-serif;-webkit-app-region:drag}
+.c{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:0 24px}
+h1{margin:0;font-size:22px;color:#fff}p{margin:0;color:#b5bac1;max-width:520px}code{background:#2b2d31;padding:2px 6px;border-radius:5px;color:#fff}
+button{-webkit-app-region:no-drag;margin-top:8px;border:0;border-radius:8px;padding:10px 22px;background:#fff;color:#000;font:700 14px inherit;font-family:inherit;cursor:pointer}
+</style></head><body><div class="c"><h1>Can't reach Discord</h1><p>OpsexCord couldn't connect to discord.com (<code>${String(why).replace(/[<>&]/g, "")}</code>).</p>
+<p>Check your internet, VPN or proxy, and that your firewall or antivirus isn't blocking OpsexCord.</p>
+<p id="t">Trying again in ${secs}s\u2026</p><button onclick="location.href='${DISCORD_URL}'">Try now</button></div>
+<script>let n=${secs};setInterval(()=>{n--;if(n<=0)location.href='${DISCORD_URL}';else document.getElementById('t').textContent='Trying again in '+n+'s\u2026';},1000);</script></body></html>`);
+  const recover = (why, delay) => {
+    if (recoverT || win.isDestroyed()) return;
+    console.warn("[OpsexCord] page problem (" + why + "), reloading in " + delay + " ms");
+    recoverT = setTimeout(() => {
+      recoverT = null;
+      if (win.isDestroyed()) return;
+      if (++recoverTries > 5) return console.error("[OpsexCord] page keeps failing; not reloading again");
+      win.loadURL(DISCORD_URL).catch(() => {});
+    }, delay);
+  };
+  let netFails = 0;
+  let consoleErrs = 0;
+  win.webContents.on("console-message", (...args) => {
+    const d = args[0] && typeof args[0] === "object" && "message" in args[0] ? args[0] : { level: args[1], message: args[2], lineNumber: args[3], sourceId: args[4] };
+    const lvl = d.level === "error" || d.level === 3 ? "error" : null;
+    if (!lvl || consoleErrs > 60) return;
+    const msg = String(d.message || "");
+    if (!/OpsexCord|NitroAPI|NitroShield|plugin|Uncaught|SyntaxError|ReferenceError|TypeError/i.test(msg)) return;
+    consoleErrs++;
+    console.error("[page] " + msg.slice(0, 600) + (d.sourceId ? " (" + String(d.sourceId).slice(0, 80) + ":" + d.lineNumber + ")" : ""));
+  });
+  win.webContents.on("render-process-gone", (e, d) => recover("renderer " + (d && d.reason), 800));
+  win.webContents.on("did-fail-load", (e, code, desc, url, isMain) => {
+    if (!isMain || code === -3 || !/^https:\/\/([\w-]+\.)?discord\.com\//.test(String(url))) return;
+    netFails++;
+    const secs = Math.min(30, [3, 5, 10, 20][netFails - 1] || 30);
+    console.warn("[OpsexCord] can't load Discord (" + desc + "), showing the retry screen (" + secs + "s)");
+    setTimeout(() => { if (!win.isDestroyed()) win.loadURL(offlinePage(desc, secs)).catch(() => {}); }, 50);
+  });
+  win.webContents.on("did-finish-load", () => {
+    if (/^https:\/\/([\w-]+\.)?discord\.com\//.test(win.webContents.getURL())) netFails = 0;
+    setTimeout(() => { recoverTries = 0; }, 30000);
+  });
+  win.on("unresponsive", () => recover("not responding", 8000));
+  win.on("responsive", () => { if (recoverT) { clearTimeout(recoverT); recoverT = null; } });
+  app.on("child-process-gone", (e, d) => { if (d && d.type === "GPU") console.warn("[OpsexCord] graphics process stopped:", d.reason); });
 
   win.webContents.on("dom-ready", async () => {
     const wc = win.webContents;
+    if (!/^https:\/\/([\w-]+\.)?discord\.com\//.test(wc.getURL())) return;
     const plugins = pluginFiles();
     console.log("[OpsexCord] main.js v9 (PIN lock + link checker) | plugins loaded:", plugins.join(", ") || "none");
     try {
@@ -1953,26 +2156,27 @@ function createWindow() {
       const ignored = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".js") && !f.endsWith(".plugin.js")) : [];
       if (ignored.length) console.log("[OpsexCord] IGNORED (name must end in .plugin.js):", ignored.join(", "));
     } catch {}
-    try {
-      await wc.insertCSS(DRAG_CSS);
-      await wc.insertCSS(readFile("public/css/discord-theme.css"));
-      await wc.executeJavaScript(SHIFT_ICONS_JS);
-      await wc.executeJavaScript(SHARE_QUALITY_JS);
-      await wc.executeJavaScript(RECORD_HOOK_JS);
-      await wc.executeJavaScript(`window.__nitroPlugins = ${plugins.length > 0};`);
-      await wc.executeJavaScript(readFile("public/js/nitro-api.js"));
-      await wc.executeJavaScript(readFile("public/js/logic.js"));
-
-      for (const file of plugins) {
-        const code = fs.readFileSync(path.join(ROOT, "plugins", file), "utf8");
-        await wc.executeJavaScript(
-          `(function(){const module={exports:{}};const exports=module.exports;\n${code}\n;` +
-          `window.NitroLoader.register(module.exports, ${JSON.stringify(file)});})();`
-        );
-      }
-    } catch (err) {
-      console.error("Injection failed:", err);
-    }
+    const step = async (label, fn) => {
+      try { await fn(); return true; }
+      catch (err) { console.error("[OpsexCord] startup step failed: " + label + " -> " + ((err && err.message) || err)); return false; }
+    };
+    await step("drag css", () => wc.insertCSS(DRAG_CSS));
+    baseCssOff = false;
+    await step("discord-theme.css", async () => { baseCssKey = await wc.insertCSS(readFile("public/css/discord-theme.css")); });
+    await step("shift icons", () => wc.executeJavaScript(SHIFT_ICONS_JS));
+    await step("share quality", () => wc.executeJavaScript(SHARE_QUALITY_JS));
+    await step("record hook", () => wc.executeJavaScript(RECORD_HOOK_JS));
+    await step("plugin flag", () => wc.executeJavaScript(`window.__nitroPlugins = ${plugins.length > 0};`));
+    const api = await step("nitro-api.js", () => wc.executeJavaScript(readFile("public/js/nitro-api.js")));
+    await step("logic.js", () => wc.executeJavaScript(readFile("public/js/logic.js")));
+    if (!api) return console.error("[OpsexCord] nitro-api.js didn't load, so plugins were skipped. The error is above.");
+    await Promise.all(plugins.map((file) => {
+      const code = fs.readFileSync(path.join(ROOT, "plugins", file), "utf8");
+      return wc.executeJavaScript(
+        `(function(){const module={exports:{}};const exports=module.exports;\n${code}\n;` +
+        `window.NitroLoader.register(module.exports, ${JSON.stringify(file)});})();`
+      ).catch((err) => console.error("[OpsexCord] plugin failed to load:", file, (err && err.message) || err));
+    }));
   });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
