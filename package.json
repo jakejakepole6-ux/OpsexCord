@@ -1,7 +1,7 @@
 {
   "name": "opsexcord",
   "productName": "OpsexCord",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "main": "OriginalNitroFiles/main.js",
   "scripts": {
     "start": "electron .",
