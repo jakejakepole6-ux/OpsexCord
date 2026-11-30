@@ -323,6 +323,7 @@ const ALLOWED_PERMISSIONS = new Set([
   "mediaKeySystem"
 ]);
 
+let lastShare = { h: 1080, fps: 30, hint: "motion", audio: false };
 function pickSource(sources, wantAudio) {
   return new Promise((resolve) => {
     let done = false;
@@ -331,74 +332,112 @@ function pickSource(sources, wantAudio) {
 
     const screens = sources.filter((s) => s.id.startsWith("screen:"));
     const windows = sources.filter((s) => !s.id.startsWith("screen:"));
+    const L = lastShare;
+    const icon = (s) => { try { return s.appIcon && !s.appIcon.isEmpty() ? `<img class="ic" src="${s.appIcon.toDataURL()}">` : ""; } catch { return ""; } };
     const tile = (s) =>
-      `<button class="t" data-id="${esc(s.id)}"><img src="${s.thumbnail.toDataURL()}"><span>${esc(s.name)}</span></button>`;
+      `<button class="t" data-id="${esc(s.id)}"><div class="th"><img src="${s.thumbnail.toDataURL()}"><i class="ck"></i></div><div class="nm">${icon(s)}<span>${esc(s.name)}</span></div></button>`;
+    const chips = (id, opts, cur) => `<div class="seg" data-for="${id}">${opts.map(([v, l]) => `<button data-v="${v}"${String(v) === String(cur) ? ' class="on"' : ""}>${l}</button>`).join("")}</div><input type="hidden" id="${id}" value="${cur}">`;
 
     const html = `<!doctype html><meta charset="utf-8"><title>Share your screen</title>
 <style>
   *{box-sizing:border-box}
-  body{margin:0;font:14px "Segoe UI",system-ui,sans-serif;background:#16171d;color:#f2f3f5;display:flex;flex-direction:column;height:100vh}
-  h1{font-size:16px;margin:0;padding:16px 20px 4px}
-  h2{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#8e9099;margin:14px 0 8px}
-  main{flex:1;overflow:auto;padding:0 20px 12px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
-  .t{background:#1d1f27;border:2px solid transparent;border-radius:10px;padding:8px;color:inherit;font:inherit;cursor:pointer;text-align:left}
-  .t:hover{background:#262935}
-  .t.sel{border-color:#7c5cff;background:#262935}
-  .t img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#0b0c10;border-radius:6px;display:block}
-  .t span{display:block;margin-top:6px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid rgba(255,255,255,.08);background:#1d1f27}
-  label{display:flex;align-items:center;gap:8px;color:#b5bac1}
-  .b{border:0;border-radius:8px;padding:9px 18px;font:inherit;font-weight:600;cursor:pointer;color:#fff;background:#7c5cff}
-  .b:disabled{opacity:.4;cursor:default}
-  .b.g{background:#2b2d37}
-  select{background:#2b2d37;color:#f2f3f5;border:0;border-radius:6px;padding:7px 8px;font:inherit}
-  .opts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  html,body{height:100%}
+  body{margin:0;font:14px "gg sans","Segoe UI",system-ui,sans-serif;background:#0b0b0d;color:#f4f4f5;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+  header{-webkit-app-region:drag;padding:44px 24px 12px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+  h1{font-size:20px;font-weight:700;margin:0;letter-spacing:-.01em}
+  .sub{color:#8b8b94;font-size:13px;margin-top:4px}
+  .tabs{-webkit-app-region:no-drag;display:flex;gap:4px;background:#151518;border:1px solid #232328;border-radius:10px;padding:3px}
+  .tabs button{border:0;background:none;color:#a1a1aa;font:600 13px inherit;font-family:inherit;padding:6px 14px;border-radius:7px;cursor:pointer}
+  .tabs button.on{background:#fff;color:#000}
+  main{flex:1;overflow:auto;padding:8px 24px 18px}
+  main::-webkit-scrollbar{width:10px}main::-webkit-scrollbar-thumb{background:#2a2a30;border-radius:10px;border:3px solid #0b0b0d}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+  .grid[hidden]{display:none}
+  .t{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:9px;padding:8px;border-radius:14px;background:#121215;border:1px solid #1f1f24;transition:transform .12s,border-color .12s,background .12s}
+  .t:hover{background:#17171b;border-color:#2e2e35;transform:translateY(-2px)}
+  .t:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .th{position:relative;border-radius:9px;overflow:hidden;background:#050506;aspect-ratio:16/9}
+  .th img{width:100%;height:100%;object-fit:contain;display:block}
+  .ck{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:#fff;opacity:0;transform:scale(.6);transition:.14s;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+  .ck::after{content:"";position:absolute;left:8px;top:4px;width:5px;height:10px;border:solid #000;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+  .t.sel{border-color:#fff;background:#17171b}
+  .t.sel .ck{opacity:1;transform:none}
+  .nm{display:flex;align-items:center;gap:8px;padding:0 4px 2px;min-width:0}
+  .nm span{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e4e4e7}
+  .ic{width:16px;height:16px;flex:none}
+  .empty{color:#71717a;padding:40px 0;text-align:center}
+  footer{border-top:1px solid #1c1c21;background:#0f0f12;padding:14px 24px 16px;display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap}
+  .opts{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end}
+  .grp{display:flex;flex-direction:column;gap:6px}
+  .lbl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#71717a}
+  .seg{display:flex;background:#151518;border:1px solid #232328;border-radius:9px;padding:3px;gap:2px}
+  .seg button{border:0;background:none;color:#a1a1aa;font:600 12.5px inherit;font-family:inherit;padding:6px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}
+  .seg button:hover{color:#fff}
+  .seg button.on{background:#27272c;color:#fff}
+  .sw{display:flex;align-items:center;gap:9px;cursor:pointer;color:#d4d4d8;font-size:13px;font-weight:600;padding-bottom:6px;user-select:none}
+  .sw input{display:none}
+  .sw i{width:34px;height:20px;border-radius:99px;background:#2a2a30;position:relative;transition:.15s}
+  .sw i::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#8b8b94;transition:.15s}
+  .sw input:checked + i{background:#fff}
+  .sw input:checked + i::after{left:17px;background:#000}
+  .act{display:flex;gap:8px;margin-left:auto}
+  .b{border:0;border-radius:10px;padding:10px 22px;font:700 14px inherit;font-family:inherit;cursor:pointer;color:#000;background:#fff;transition:.12s}
+  .b:hover{background:#e4e4e7}
+  .b:disabled{opacity:.3;cursor:default}
+  .b.g{background:#1c1c21;color:#e4e4e7}
+  .b.g:hover{background:#26262c}
 </style>
-<h1>Choose what to share</h1>
+<header>
+  <div><h1>Share your screen</h1><div class="sub">Pick a screen or a window. Double-click to share right away.</div></div>
+  <div class="tabs">
+    ${screens.length ? `<button data-tab="s"${screens.length ? ' class="on"' : ""}>Screens</button>` : ""}
+    ${windows.length ? `<button data-tab="w"${!screens.length ? ' class="on"' : ""}>Windows</button>` : ""}
+  </div>
+</header>
 <main>
-  ${screens.length ? `<h2>Screens</h2><div class="grid">${screens.map(tile).join("")}</div>` : ""}
-  ${windows.length ? `<h2>Windows</h2><div class="grid">${windows.map(tile).join("")}</div>` : ""}
+  <div class="grid" id="gs"${screens.length ? "" : " hidden"}>${screens.map(tile).join("")}</div>
+  <div class="grid" id="gw"${screens.length ? " hidden" : ""}>${windows.map(tile).join("")}</div>
+  ${!sources.length ? '<div class="empty">Nothing to share was found.</div>' : ""}
 </main>
 <footer>
   <div class="opts">
-    <select id="p" title="Quick preset"><option value="">Preset…</option><option value="720,15">720p 15fps</option><option value="720,30">720p 30fps</option><option value="720,60">720p 60fps</option><option value="1080,15">1080p 15fps</option><option value="1080,30">1080p 30fps</option><option value="1080,60">1080p 60fps</option><option value="1440,30">1440p 30fps</option><option value="1440,60">1440p 60fps</option><option value="0,30">Source 30fps</option><option value="0,60">Source 60fps</option></select>
-    <select id="r" title="Resolution"><option value="0">Source res</option><option value="1440">1440p (2K)</option><option value="1080" selected>1080p</option><option value="720">720p</option><option value="480">480p</option></select>
-    <select id="f" title="Frame rate"><option value="15">15 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option><option value="120">120 fps</option><option value="144">144 fps</option></select>
-    <select id="k" title="Optimize for"><option value="motion">Smooth motion</option><option value="detail">Sharp detail</option></select>
-    ${wantAudio ? '<label><input type="checkbox" id="a"> System audio</label>' : ""}
+    <div class="grp"><span class="lbl">Resolution</span>${chips("r", [[720, "720p"], [1080, "1080p"], [1440, "1440p"], [0, "Source"]], L.h)}</div>
+    <div class="grp"><span class="lbl">Frame rate</span>${chips("f", [[15, "15"], [30, "30"], [60, "60"], [120, "120"], [144, "144"]], L.fps)}</div>
+    <div class="grp"><span class="lbl">Best for</span>${chips("k", [["motion", "Games &amp; video"], ["detail", "Text &amp; code"]], L.hint)}</div>
+    ${wantAudio ? `<label class="sw"><input type="checkbox" id="a"${L.audio ? " checked" : ""}><i></i>Share audio</label>` : ""}
   </div>
-  <div><button class="b g" id="c">Cancel</button> <button class="b" id="ok" disabled>Share</button></div>
+  <div class="act"><button class="b g" id="c">Cancel</button><button class="b" id="ok" disabled>Share</button></div>
 </footer>
 <script>
   let sel = null;
+  const $ = (id) => document.getElementById(id);
   const go = (path) => { location.href = "https://opsexcord.invalid/" + path; };
-  document.querySelectorAll(".t").forEach((b) => {
-    b.onclick = () => {
-      document.querySelectorAll(".t").forEach((x) => x.classList.remove("sel"));
-      b.classList.add("sel"); sel = b.dataset.id; document.getElementById("ok").disabled = false;
-    };
-    b.ondblclick = () => document.getElementById("ok").click();
+  document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+    $("gs").hidden = b.dataset.tab !== "s"; $("gw").hidden = b.dataset.tab !== "w";
   });
-  document.getElementById("ok").onclick = () => {
-    if (sel) go("pick?id=" + encodeURIComponent(sel) + "&audio=" + (document.getElementById("a")?.checked ? 1 : 0)
-      + "&h=" + document.getElementById("r").value + "&fps=" + document.getElementById("f").value
-      + "&hint=" + document.getElementById("k").value);
+  document.querySelectorAll(".seg").forEach((g) => g.querySelectorAll("button").forEach((b) => b.onclick = () => {
+    g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    $(g.dataset.for).value = b.dataset.v;
+  }));
+  const share = () => {
+    if (!sel) return;
+    go("pick?id=" + encodeURIComponent(sel) + "&audio=" + ($("a") && $("a").checked ? 1 : 0) + "&h=" + $("r").value + "&fps=" + $("f").value + "&hint=" + $("k").value);
   };
-  document.getElementById("p").onchange = (e) => {
-    const v = e.target.value; if (!v) return;
-    const parts = v.split(",");
-    document.getElementById("r").value = parts[0]; document.getElementById("f").value = parts[1];
-  };
-  ['r', 'f'].forEach((id) => document.getElementById(id).addEventListener("change", () => { document.getElementById("p").value = ""; }));
-  document.getElementById("c").onclick = () => go("cancel");
-  addEventListener("keydown", (e) => { if (e.key === "Escape") go("cancel"); });
+  document.querySelectorAll(".t").forEach((b) => {
+    b.onclick = () => { document.querySelectorAll(".t").forEach((x) => x.classList.toggle("sel", x === b)); sel = b.dataset.id; $("ok").disabled = false; };
+    b.ondblclick = () => { b.onclick(); share(); };
+  });
+  $("ok").onclick = share;
+  $("c").onclick = () => go("cancel");
+  addEventListener("keydown", (e) => { if (e.key === "Escape") go("cancel"); if (e.key === "Enter" && sel) share(); });
 </script>`;
 
     const picker = new BrowserWindow({
-      width: 780, height: 580, minWidth: 520, minHeight: 380,
+      width: 900, height: 640, minWidth: 620, minHeight: 440,
       parent: mainWindow || undefined, modal: !!mainWindow,
-      title: "Share your screen", backgroundColor: "#16171d",
+      title: "Share your screen", backgroundColor: "#0b0b0d",
+      titleBarStyle: "hidden", titleBarOverlay: { color: "#0b0b0d", symbolColor: "#a1a1aa", height: 34 },
       icon: path.join(ROOT, "icon.ico"),
       autoHideMenuBar: true, minimizable: false, maximizable: false,
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false }
@@ -410,13 +449,15 @@ function pickSource(sources, wantAudio) {
       if (u.hostname !== "opsexcord.invalid") return;
       if (u.pathname === "/pick") {
         const h = Number(u.searchParams.get("h")), fps = Number(u.searchParams.get("fps"));
-        finish({
+        const pick = {
           id: u.searchParams.get("id"),
           audio: u.searchParams.get("audio") === "1",
           h: [0, 480, 720, 1080, 1440].includes(h) ? h : 720,
           fps: [15, 30, 60, 120, 144].includes(fps) ? fps : 30,
           hint: u.searchParams.get("hint") === "detail" ? "detail" : "motion"
-        });
+        };
+        lastShare = { h: pick.h, fps: pick.fps, hint: pick.hint, audio: pick.audio };
+        finish(pick);
       }
       else finish(null);
     });
@@ -440,8 +481,8 @@ function setupMedia(ses) {
     try {
       const sources = await desktopCapturer.getSources({
         types: ["screen", "window"],
-        thumbnailSize: { width: 400, height: 225 },
-        fetchWindowIcons: false
+        thumbnailSize: { width: 480, height: 270 },
+        fetchWindowIcons: true
       });
       console.log(`[OpsexCord] screen share requested (${sources.length} sources)`);
       const choice = await pickSource(sources, request.audioRequested);
