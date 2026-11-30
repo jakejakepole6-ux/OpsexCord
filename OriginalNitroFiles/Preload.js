@@ -34,7 +34,10 @@ contextBridge.exposeInMainWorld("OPSEC", {
     onView: (cb) => { ipcRenderer.on("link:view", (e, d) => { try { cb(d); } catch {} }); }
   },
   translate: {
-    run: (req) => ipcRenderer.invoke("tr:run", req)
+    run: (req) => ipcRenderer.invoke("tr:run", req),
+    status: () => ipcRenderer.invoke("tr:status"),
+    setKey: (key) => ipcRenderer.invoke("tr:setKey", String(key || "")),
+    usage: () => ipcRenderer.invoke("tr:usage")
   },
   themes: {
     get: (url, as) => ipcRenderer.invoke("tl:get", { url: String(url || ""), as: as === "image" ? "image" : "text" }),

@@ -5,8 +5,6 @@
 
 const NAME = "Translator";
 
-// The 20 languages offered (about the most spoken worldwide, with Korean and Italian standing in for Nigerian Pidgin and Cantonese,
-// since those two aren't supported by the translation services).
 const LANGS = [
   ["en", "English"], ["zh-CN", "Chinese (Simplified)"], ["hi", "Hindi"], ["es", "Spanish"], ["fr", "French"],
   ["ar", "Arabic"], ["bn", "Bengali"], ["pt", "Portuguese"], ["ru", "Russian"], ["ur", "Urdu"],
@@ -32,11 +30,10 @@ const langLabel = (code) => LANG_NAME[code] || LANG_NAME[Object.keys(LANG_NAME).
 const DEFAULTS = {
   enabled: true, myLang: "en", known: "", incoming: "auto", scope: "all", replaceOriginal: false,
   outMode: "prefix", outLang: "es", outKeepOriginal: false,
-  provider: "google", libreUrl: "", libreKey: "", fallback: false,
+  provider: "google", fallback: false,
   channels: {}, seen: false, ver: 2
 };
 
-// ---- cheap local language guess, used only to SKIP messages that are already in a language you read (saves requests + keeps text private) ----
 const SCRIPTS = [
   [/[\u0400-\u04FF]/g, ["ru"]], [/[\u0600-\u06FF\u0750-\u077F]/g, ["ar", "ur"]], [/[\u0900-\u097F]/g, ["hi", "mr"]],
   [/[\u0980-\u09FF]/g, ["bn"]], [/[\u0B80-\u0BFF]/g, ["ta"]], [/[\u0C00-\u0C7F]/g, ["te"]], [/[\uAC00-\uD7AF\u1100-\u11FF]/g, ["ko"]],
@@ -68,7 +65,7 @@ function guessLangs(text) {
   }
   hit.sort((a, b) => b[0] - a[0]);
   if (hit.length && hit[0][0] / letters >= 0.5) return kana ? ["ja"] : hit[0][1];
-  if (hit.length) return null; // mixed scripts: let the service decide
+  if (hit.length) return null;
   const toks = text.toLowerCase().match(/[\p{L}']+/gu) || [];
   if (toks.length < 2) return null;
   const score = Object.entries(STOPSETS).map(([l, set]) => [l, toks.filter((w) => set.has(w)).length]).sort((a, b) => b[1] - a[1]);
@@ -77,7 +74,6 @@ function guessLangs(text) {
   return null;
 }
 
-// What we actually send for translation: no code, links, mentions, custom emoji or emoji
 function prepText(raw) {
   return String(raw || "")
     .replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`/g, " ")
@@ -120,9 +116,11 @@ module.exports = class Translator {
   constructor() {
     const saved = BdApi.Data.load(NAME, "settings");
     this.s = Object.assign({}, DEFAULTS, saved);
+    if (this.s.provider !== "deepl" && this.s.provider !== "google") this.s.provider = "google";
+    delete this.s.libreUrl; delete this.s.libreKey;
     if (!this.s.channels || typeof this.s.channels !== "object") this.s.channels = {};
     this.migrated = false;
-    if (saved && !saved.ver) { // saved by the first version, where "only channels I turn on" was the default and nothing translated until you pressed the key
+    if (saved && !saved.ver) {
       if (this.s.scope === "channels" && !Object.keys(this.s.channels).length) { this.s.scope = "all"; this.migrated = true; }
       this.s.ver = 2;
       BdApi.Data.save(NAME, "settings", this.s);
@@ -134,6 +132,7 @@ module.exports = class Translator {
   }
 
   save() { BdApi.Data.save(NAME, "settings", this.s); }
+  serviceName(p) { return p === "deepl" ? "DeepL" : "Google"; }
   toast(msg, type) { BdApi.UI.showToast(msg, { type: type || "info", timeout: 4500 }); }
   knownSet() {
     const set = new Set([baseOf(this.s.myLang)]);
@@ -149,6 +148,7 @@ module.exports = class Translator {
     this.MessageActions = W.getByKeys("sendMessage", "receiveMessage");
     this.bridge = window.OPSEC && window.OPSEC.translate;
     if (!this.bridge) this.toast("Translator: bridge missing. Add translate.js, plus the preload.js and main.js lines, then restart.", "error");
+    try { if (this.bridge && this.bridge.status) Promise.resolve(this.bridge.status()).then((x) => { this.deeplState = x; }).catch(() => {}); } catch {}
 
     BdApi.DOM.addStyle(NAME, CSS);
     this.observer = new MutationObserver((muts) => {
@@ -166,7 +166,7 @@ module.exports = class Translator {
     document.addEventListener("keydown", this.keyH, true);
     document.addEventListener("click", this.clickH, true);
 
-    const sendsTo = this.s.provider === "libre" ? "your LibreTranslate server" : "Google";
+    const sendsTo = this.serviceName(this.s.provider);
     if (!this.s.seen) {
       this.s.seen = true;
       this.save();
@@ -188,22 +188,20 @@ module.exports = class Translator {
     this.waiting = [];
   }
 
-  // ---- calling the service (through main.js) ----
   async translate(text, to) {
     const ck = to + "\u0000" + text;
     if (this.cache.has(ck)) { const v = this.cache.get(ck); this.cache.delete(ck); this.cache.set(ck, v); return v; }
     if (!this.bridge) throw new Error("bridge missing");
-    const r = await this.queue(() => this.bridge.run({ text, to, from: "auto", provider: this.s.provider, fallback: !!this.s.fallback, libreUrl: this.s.libreUrl, libreKey: this.s.libreKey }));
+    const r = await this.queue(() => this.bridge.run({ text, to, from: "auto", provider: this.s.provider, fallback: !!this.s.fallback }));
     if (!r || !r.ok) {
       const msg = (r && r.error) || "Translation failed.";
-      // when the service says how long to wait, auto-translate pauses that long instead of hammering it
       if (r && r.retryAfter) this.pauseUntil = Date.now() + r.retryAfter * 1000;
       else if (/rate limited/i.test(msg)) this.pauseUntil = Date.now() + 60000;
       throw new Error(msg);
     }
     if (r.fellBack && !this.warnedFallback) {
       this.warnedFallback = true;
-      this.toast("Translator: the first service was unavailable, so " + (r.via === "libre" ? "your LibreTranslate server" : "Google") + " was used instead.", "warning");
+      this.toast("Translator: " + this.serviceName(this.s.provider) + " couldn't do it, so " + this.serviceName(r.via) + " was used instead.", "warning");
     }
     const v = { text: r.text, src: r.src || "" };
     this.cache.set(ck, v);
@@ -226,9 +224,7 @@ module.exports = class Translator {
     });
   }
 
-  // ---- incoming ----
   channelId() { return this.SelectedChannelStore?.getChannelId?.(); }
-  // is auto-translate running in the channel you're in? ("all": everywhere except channels you muted; "channels": only ones you turned on)
   chanOn(cid = this.channelId()) { return this.s.scope === "all" ? this.s.channels[cid] !== false : !!this.s.channels[cid]; }
   autoOn() { return !!this.s.enabled && this.s.incoming === "auto" && this.chanOn(); }
   scan(n) {
@@ -256,7 +252,7 @@ module.exports = class Translator {
       if (Date.now() < this.pauseUntil) return;
       const guess = guessLangs(text);
       const known = this.knownSet();
-      if (guess && guess.some((g) => known.has(g))) return; // already in a language you read
+      if (guess && guess.some((g) => known.has(g))) return;
     }
     const to = this.s.myLang;
     const have = document.querySelector(`.opx-tr[data-for="${id}"]`);
@@ -264,7 +260,7 @@ module.exports = class Translator {
     this.translate(text, to).then((res) => {
       const el2 = document.getElementById("message-content-" + id);
       if (!el2) return;
-      if (!manual && this.knownSet().has(baseOf(res.src))) return; // the service says it's a language you read
+      if (!manual && this.knownSet().has(baseOf(res.src))) return;
       if (!manual && res.text.trim().toLowerCase() === text.toLowerCase()) return;
       this.render(el2, id, res, to, text);
     }).catch((err) => {
@@ -272,7 +268,6 @@ module.exports = class Translator {
       else this.autoError(err);
     });
   }
-  // auto-translate runs in the background, so errors used to vanish. Say so once a minute, and say where to look.
   autoError(err) {
     const msg = String((err && err.message) || err);
     if (/too many messages/i.test(msg) || Date.now() - (this.lastErr || 0) < 60000) return;
@@ -321,7 +316,7 @@ module.exports = class Translator {
     const cid = this.channelId();
     if (!cid) return;
     const turnOn = !this.chanOn(cid);
-    if (this.s.scope === "all") { if (turnOn) delete this.s.channels[cid]; else this.s.channels[cid] = false; } // "all": the key mutes / unmutes this channel
+    if (this.s.scope === "all") { if (turnOn) delete this.s.channels[cid]; else this.s.channels[cid] = false; }
     else if (turnOn) this.s.channels[cid] = true; else delete this.s.channels[cid];
     this.save();
     if (turnOn) {
@@ -339,7 +334,6 @@ module.exports = class Translator {
     this.toast(this.s.outMode === "always" ? "Every message you send is translated to " + langLabel(this.s.outLang) : "Only messages starting with >>xx are translated");
   }
 
-  // ---- outgoing ----
   outPlan(content) {
     if (this.s.outMode === "off") return null;
     const m = /^>>([A-Za-z-]{2,12})\s+([\s\S]+)$/.exec(content);
@@ -348,11 +342,11 @@ module.exports = class Translator {
       const text = m[2].trim();
       if (to && letterCount(prepText(text)) >= 1) return { text, to };
     }
-    if (this.s.outMode !== "always" || content.startsWith("/") || /^!!\w/.test(content)) return null; // slash commands and our own !! commands are left alone
+    if (this.s.outMode !== "always" || content.startsWith("/") || /^!!\w/.test(content)) return null;
     const clean = prepText(content);
     if (letterCount(clean) < 2) return null;
     const guess = guessLangs(clean);
-    if (guess && guess.includes(baseOf(this.s.outLang))) return null; // already in that language
+    if (guess && guess.includes(baseOf(this.s.outLang))) return null;
     return { text: content.trim(), to: this.s.outLang };
   }
   patchSend() {
@@ -372,7 +366,6 @@ module.exports = class Translator {
     });
   }
 
-  // ---- "why isn't it translating?" ----
   async diagnose() {
     const L = [];
     const ok = (m) => L.push(["ok", m]), bad = (m) => L.push(["bad", m]), info = (m) => L.push(["info", m]);
@@ -381,7 +374,7 @@ module.exports = class Translator {
     else bad("preload.js doesn't have the translate bridge. Replace preload.js with the new one and restart OpsexCord.");
     if (bridge) {
       try {
-        const r = await bridge.run({ text: "Hello, how are you today?", to: baseOf(this.s.myLang) === "es" ? "fr" : "es", from: "auto", provider: this.s.provider, fallback: !!this.s.fallback, libreUrl: this.s.libreUrl, libreKey: this.s.libreKey });
+        const r = await bridge.run({ text: "Hello, how are you today?", to: baseOf(this.s.myLang) === "es" ? "fr" : "es", from: "auto", provider: this.s.provider, fallback: !!this.s.fallback });
         if (r && r.ok) ok("The translation service answered (" + (r.via || this.s.provider) + "): " + r.text);
         else bad("The service gave an error: " + ((r && r.error) || "unknown") + (/reach|took too long|network/i.test((r && r.error) || "") ? " Check your internet connection or firewall." : ""));
       } catch (e) {
@@ -416,7 +409,35 @@ module.exports = class Translator {
     return lines;
   }
 
-  // ---- settings ----
+  deeplNote() {
+    const st = this.deeplState;
+    if (!this.bridge || !this.bridge.status) return "Update translate.js and preload.js to use DeepL.";
+    if (!st) { try { Promise.resolve(this.bridge.status()).then((x) => { this.deeplState = x; }).catch(() => {}); } catch {} return "Get a free key at deepl.com/pro-api (DeepL API Free). Paste it here and press Enter. It's stored encrypted on this PC."; }
+    return st.deepl ? "Key saved (" + (st.plan === "free" ? "DeepL API Free" : "DeepL API Pro") + ", stored encrypted). Paste a new one to replace it, or clear the box and press Enter to remove it." : "Get a free key at deepl.com/pro-api (DeepL API Free). Paste it here and press Enter. It's stored encrypted on this PC.";
+  }
+  async saveDeepLKey(value) {
+    if (!this.bridge || !this.bridge.setKey) return this.toast("Translator: update translate.js and preload.js first.", "error");
+    const key = String(value || "").trim();
+    const r = await this.bridge.setKey(key).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
+    this.deeplState = await this.bridge.status().catch(() => null);
+    if (!r || !r.ok) return this.toast("Translator: " + ((r && r.error) || "couldn't save the key."), "error");
+    if (r.cleared) {
+      if (this.s.provider === "deepl") { this.s.provider = "google"; this.save(); }
+      return this.toast("DeepL key removed. Using Google.");
+    }
+    this.s.provider = "deepl";
+    this.save();
+    this.cache.clear();
+    if (r.unverified) return this.toast("DeepL key saved. DeepL is busy right now so it couldn't be checked yet; Translator now uses DeepL.", "warning");
+    this.toast("DeepL key works. Translator now uses DeepL" + (r.limit ? " (" + r.used.toLocaleString() + " of " + r.limit.toLocaleString() + " characters used this month)" : "") + ".", "success");
+  }
+  async deeplUsage() {
+    if (!this.bridge || !this.bridge.usage) return this.toast("Translator: update translate.js and preload.js first.", "error");
+    const r = await this.bridge.usage().catch(() => null);
+    if (!r || !r.ok) return this.toast("Translator: " + ((r && r.error) || "couldn't check."), "error");
+    this.toast("DeepL: " + r.used.toLocaleString() + " of " + r.limit.toLocaleString() + " characters used this month.");
+  }
+
   async testConnection() {
     const to = baseOf(this.s.myLang) === "es" ? "fr" : "es";
     try {
@@ -450,10 +471,10 @@ module.exports = class Translator {
         {
           type: "category", id: "service", name: "Service & privacy", collapsible: true, shown: false,
           settings: [
-            { type: "dropdown", id: "provider", name: "Translation service", note: "Text is sent to this service to be translated. Nothing is sent unless you use a feature above.", value: this.s.provider, options: [{ value: "google", label: "Google Translate (free endpoint)" }, { value: "libre", label: "LibreTranslate (your own server)" }] },
-            { type: "switch", id: "fallback", name: "If it fails, try the other service", note: "Off by default. Google \u2194 your LibreTranslate server. Turning it on means text can go to a service you didn't pick as your first choice.", value: this.s.fallback },
-            { type: "text", id: "libreUrl", name: "LibreTranslate address", note: "For example https://translate.example.com. Self-hosting keeps your messages off third-party servers.", value: this.s.libreUrl },
-            { type: "text", id: "libreKey", name: "LibreTranslate API key", note: "Only if your server needs one.", value: this.s.libreKey },
+            { type: "dropdown", id: "provider", name: "Translation service", note: "Text is sent to this service to be translated. Nothing is sent unless you use a feature above.", value: this.s.provider, options: [{ value: "deepl", label: "DeepL (best quality, free key)" }, { value: "google", label: "Google Translate (no key needed)" }] },
+            { type: "text", id: "deeplApiKey", name: "DeepL API key", note: this.deeplNote(), value: "" },
+            { type: "button", id: "deeplUsage", name: "DeepL usage this month", label: "Check", onClick: () => this.deeplUsage() },
+            { type: "switch", id: "fallback", name: "If it fails, try Google", note: "Off by default. When DeepL can't translate a message (busy, no key, or a language it doesn't have), Google is used instead.", value: this.s.fallback },
             { type: "button", id: "why", name: "Why isn't it translating?", note: "Checks the files, the service, your settings and this channel, and tells you what to fix.", label: "Check", onClick: () => this.showReport() },
             { type: "button", id: "test", name: "Test the connection", label: "Test", onClick: () => this.testConnection() },
             { type: "button", id: "clearCh", name: "Forget which channels I turned on or muted", label: "Reset", onClick: () => { this.s.channels = {}; this.save(); this.removeBoxes(); this.scanAll(); this.toast("Channel choices cleared"); } }
@@ -461,11 +482,10 @@ module.exports = class Translator {
         }
       ],
       onChange: (cat, id, value) => {
+        if (id === "deeplApiKey") return this.saveDeepLKey(value);
         if (!(id in DEFAULTS) || id === "channels" || id === "seen") return;
         if (id === "myLang" || id === "outLang") { if (!LANG_NAME[value]) return; }
         if (id === "known") value = String(value).slice(0, 120);
-        if (id === "libreUrl") value = String(value).trim().slice(0, 200);
-        if (id === "libreKey") value = String(value).trim().slice(0, 200);
         this.s[id] = value;
         this.save();
         if (id === "myLang" || id === "known" || id === "replaceOriginal" || id === "enabled" || id === "incoming" || id === "scope") {
@@ -477,5 +497,4 @@ module.exports = class Translator {
   }
 };
 module.exports.displayName = "Translator";
-// exposed for tests only
 module.exports.__t = { LANGS, resolveLang, guessLangs, prepText, baseOf };

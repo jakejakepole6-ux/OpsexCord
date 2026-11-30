@@ -234,6 +234,17 @@ const IMG_TYPES = /^image\/(jpeg|png|webp)$/;
 
 const VIEW_CHANNEL = 1n << 10n;
 
+const PERM_NAMES = [
+  [0, "Create invite"], [1, "Kick members"], [2, "Ban members"], [3, "Administrator"], [4, "Manage channel"], [5, "Manage server"],
+  [6, "Add reactions"], [7, "View audit log"], [8, "Priority speaker"], [9, "Stream"], [10, "View channel"], [11, "Send messages"],
+  [12, "Send TTS"], [13, "Manage messages"], [14, "Embed links"], [15, "Attach files"], [16, "Read history"], [17, "Mention @everyone"],
+  [18, "External emoji"], [20, "Connect"], [21, "Speak"], [22, "Mute members"], [23, "Deafen members"], [24, "Move members"],
+  [25, "Voice activity"], [28, "Manage permissions"], [29, "Manage webhooks"], [31, "Use commands"], [32, "Request to speak"],
+  [33, "Manage events"], [34, "Manage threads"], [35, "Create threads"], [36, "Create private threads"], [37, "External stickers"],
+  [38, "Send in threads"], [39, "Activities"], [42, "Soundboard"], [46, "Voice messages"], [49, "Polls"]
+].map(([b, n]) => [1n << BigInt(b), n]);
+const permList = (v) => { let x; try { x = BigInt(v ?? 0); } catch { return []; } return PERM_NAMES.filter(([b]) => (x & b) !== 0n).map(([, n]) => n); };
+
 const CHANNEL_TYPES = {
   0: "Text", 2: "Voice", 4: "Category", 5: "Announcement", 13: "Stage", 14: "Directory", 15: "Forum", 16: "Media"
 };
@@ -1764,8 +1775,7 @@ module.exports = class NitroShield {
     const tabs = {
       log: ["Message log", () => this.tabLog()],
       hidden: ["Hidden channels", () => this.tabHidden()],
-      voice: ["Voice overview", () => this.tabVoice()],
-      info: ["Inspector", () => this.tabInfo()]
+      voice: ["Voice overview", () => this.tabVoice()]
     };
 
     const body = h("div", { class: "ns-body" });
@@ -1867,59 +1877,169 @@ module.exports = class NitroShield {
   }
 
   tabHidden() {
-    const wrap = h("div");
-    const guilds = Object.values(this.GuildStore.getGuilds?.() ?? {});
+    const wrap = h("div", { class: "ns-hid" });
+    const guilds = Object.values(this.GuildStore.getGuilds?.() ?? {}).sort((a, b) => String(a.name).localeCompare(String(b.name)));
     if (!guilds.length) return h("div", { class: "ns-muted" }, "No server data available.");
+    const ADMIN = 1n << 3n;
+    const big = (v) => { try { return BigInt(v ?? 0); } catch { return 0n; } };
+    const chansOf = (gid) => Object.values(this.ChannelStore.getMutableGuildChannelsForGuild?.(gid) ?? {});
+    const hiddenOf = (gid) => chansOf(gid).filter((c) => { if (c.type === 4) return false; try { return !this.PermissionStore.can(VIEW_CHANNEL, c); } catch { return false; } });
+    const iconOf = (g, size = 32) => g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.${String(g.icon).startsWith("a_") ? "gif" : "webp"}?size=${size}` : null;
+    const gIcon = (g) => { const u = iconOf(g); return u ? h("img", { class: "ns-gi", src: u, alt: "" }) : h("span", { class: "ns-gi ns-gi-txt" }, String(g.name || "?").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 3)); };
+    const counts = new Map();
+    const countOf = (g) => { if (!counts.has(g.id)) counts.set(g.id, hiddenOf(g.id).length); return counts.get(g.id); };
+    const ago = (t) => {
+      if (!t) return null;
+      const s2 = Math.max(0, (Date.now() - t.getTime()) / 1000);
+      return s2 < 3600 ? Math.round(s2 / 60) + " min ago" : s2 < 86400 ? Math.round(s2 / 3600) + " h ago" : s2 < 86400 * 60 ? Math.round(s2 / 86400) + " days ago" : s2 < 86400 * 730 ? Math.round(s2 / 2592000) + " months ago" : Math.round(s2 / 31536000) + " years ago";
+    };
+    const hex = (n) => (n ? "#" + Number(n).toString(16).padStart(6, "0") : null);
 
-    const cur = this.SelectedGuildStore.getGuildId();
-    const sel = h("select", { class: "ns-input" },
-      guilds.map((g) => h("option", { value: g.id, selected: g.id === cur }, g.name))
-    );
-    const out = h("div", { style: "margin-top:10px" });
+    let gid = this.SelectedGuildStore.getGuildId() || guilds[0].id;
+    if (!guilds.some((g) => g.id === gid)) gid = guilds[0].id;
+    const btn = h("button", { class: "ns-gsel", type: "button" });
+    const menu = h("div", { class: "ns-gmenu" });
+    const search = h("input", { class: "ns-gsearch", placeholder: "Search servers", spellcheck: "false" });
+    const onlyHid = h("input", { type: "checkbox" });
+    const list = h("div", { class: "ns-glist" });
+    menu.append(search, h("label", { class: "ns-gonly" }, onlyHid, "Only servers with hidden channels"), list);
+    const out = h("div", { class: "ns-hid-out" });
+    const close = () => { menu.classList.remove("on"); document.removeEventListener("mousedown", outside, true); };
+    const outside = (e) => { if (!btn.isConnected || (!menu.contains(e.target) && !btn.contains(e.target))) close(); };
+    const drawBtn = () => {
+      const g = guilds.find((x) => x.id === gid);
+      btn.replaceChildren(gIcon(g), h("span", { class: "ns-gname" }, g.name), h("span", { class: "ns-gcount" }, countOf(g) + " hidden"), h("span", { class: "ns-chev" }));
+    };
+    const drawList = () => {
+      const q = search.value.trim().toLowerCase();
+      list.replaceChildren();
+      for (const g of guilds) {
+        if (q && !String(g.name).toLowerCase().includes(q)) continue;
+        const n = countOf(g);
+        if (onlyHid.checked && !n) continue;
+        list.append(h("button", { class: "ns-gitem" + (g.id === gid ? " on" : ""), type: "button", onclick: () => { gid = g.id; close(); drawBtn(); render(); } },
+          gIcon(g), h("span", { class: "ns-gname" }, g.name), n ? h("span", { class: "ns-gcount" }, String(n)) : null));
+      }
+      if (!list.childElementCount) list.append(h("div", { class: "ns-muted", style: "padding:10px" }, "No servers match."));
+    };
+    btn.addEventListener("click", () => {
+      if (menu.classList.contains("on")) return close();
+      menu.classList.add("on"); search.value = ""; drawList(); search.focus();
+      document.addEventListener("mousedown", outside, true);
+    });
+    search.addEventListener("input", drawList);
+    search.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+    onlyHid.addEventListener("change", drawList);
 
+    const chip = (text, color, title) => h("span", { class: "ns-chip", title: title || "", style: color ? `--c:${color}` : "" }, color ? h("i", { class: "ns-dot" }) : null, text);
     const render = () => {
       out.replaceChildren();
-      const gid = sel.value;
-      const chans = Object.values(this.ChannelStore.getMutableGuildChannelsForGuild?.(gid) ?? {}).sort(
-        (a, b) => (a.position ?? 0) - (b.position ?? 0)
-      );
-      if (!chans.length) {
-        out.append(h("div", { class: "ns-muted" }, "Discord hasn't sent channel data for this server."));
-        return;
-      }
-
+      const all = chansOf(gid).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      if (!all.length) { out.append(h("div", { class: "ns-muted" }, "Discord hasn't sent channel data for this server yet. Open the server once, then come back.")); return; }
       const roles = this.GuildStore.getRoles?.(gid) ?? {};
-      const hidden = chans.filter((c) => {
-        if (c.type === 4) return false;
-        try { return !this.PermissionStore.can(VIEW_CHANNEL, c); } catch { return false; }
-      });
-
-      out.append(h("div", { class: "ns-muted", style: "margin-bottom:8px" }, `${hidden.length} hidden of ${chans.length} channels. Only names and permission info are available, never the messages.`));
-
+      const guild = this.GuildStore.getGuild?.(gid);
+      const hidden = hiddenOf(gid);
+      out.append(h("div", { class: "ns-hid-sum" },
+        h("b", {}, String(hidden.length)), ` hidden of ${all.filter((c) => c.type !== 4).length} channels`,
+        h("span", { class: "ns-muted" }, " · names, permissions and activity only. Messages in hidden channels can't be read.")));
+      if (!hidden.length) { out.append(h("div", { class: "ns-empty" }, "You can see every channel in this server.")); return; }
+      const admins = Object.values(roles).filter((r) => (big(r.permissions) & ADMIN) !== 0n && r.id !== gid);
+      const roleCount = new Map();
+      let loaded = 0;
+      try {
+        for (const m of this.GuildMemberStore.getMembers?.(gid) ?? []) { loaded++; for (const r of m.roles || []) roleCount.set(r, (roleCount.get(r) || 0) + 1); }
+      } catch {}
+      if (loaded) out.append(h("div", { class: "ns-muted", style: "margin:-6px 2px 10px" }, `Role numbers count the ${loaded.toLocaleString()} members Discord has loaded on this PC, not the whole server.`));
+      let events = [];
+      try {
+        const ES = this.EventStore || (this.EventStore = BdApi.Webpack.getStore("GuildScheduledEventStore"));
+        events = ES?.getGuildScheduledEventsForGuild?.(gid) ?? [];
+      } catch {}
+      const SIS = this.StageStore || (this.StageStore = BdApi.Webpack.getStore("StageInstanceStore"));
       for (const c of hidden) {
-        const parent = c.parent_id ? this.ChannelStore.getChannel(c.parent_id)?.name : null;
-        const grants = Object.values(c.permissionOverwrites ?? {})
-          .filter((o) => (BigInt(o.allow ?? 0) & VIEW_CHANNEL) !== 0n)
-          .map((o) => {
-            const isRole = o.type === 0 || o.type === "role";
-            return isRole ? `@${roles[o.id]?.name ?? o.id}` : `user ${this.UserStore.getUser(o.id)?.username ?? o.id}`;
-          });
-
-        out.append(
-          h("div", { class: "ns-card" },
-            h("div", { class: "ns-strong" }, `#${c.name}`, h("span", { class: "ns-tag" }, CHANNEL_TYPES[c.type] ?? `Type ${c.type}`), c.nsfw ? h("span", { class: "ns-tag" }, "NSFW") : null),
-            parent ? h("div", { class: "ns-muted" }, `Category: ${parent}`) : null,
-            c.topic ? h("div", { class: "ns-pre" }, c.topic) : null,
-            h("div", { class: "ns-muted" }, grants.length ? `Explicit access: ${grants.join(", ")}` : "No explicit grants (access is inherited from the category or role permissions)"),
-            h("div", { class: "ns-muted" }, `ID ${c.id} · created ${fmtDate(snowflakeDate(c.id))}`)
-          )
-        );
+        const parent = c.parent_id ? this.ChannelStore.getChannel(c.parent_id) : null;
+        const own = Object.values(c.permissionOverwrites ?? {});
+        const synced = parent && own.length && JSON.stringify(own.map((o) => [o.id, String(o.allow), String(o.deny)]).sort()) === JSON.stringify(Object.values(parent.permissionOverwrites ?? {}).map((o) => [o.id, String(o.allow), String(o.deny)]).sort());
+        const ow = own.length ? own : Object.values(parent?.permissionOverwrites ?? {});
+        const allowR = [], denyR = [], allowU = [];
+        let everyoneDenied = false;
+        for (const o of ow) {
+          const isRole = o.type === 0 || o.type === "role";
+          const a = (big(o.allow) & VIEW_CHANNEL) !== 0n, d = (big(o.deny) & VIEW_CHANNEL) !== 0n;
+          if (isRole && o.id === gid) { if (d) everyoneDenied = true; continue; }
+          if (isRole) { const r = roles[o.id]; const n2 = roleCount.get(o.id); const name = "@" + (r?.name ?? "deleted role") + (loaded && n2 ? " \u00b7 " + n2 : ""); if (a) allowR.push([name, hex(r?.color)]); else if (d) denyR.push([name, hex(r?.color)]); }
+          else if (a) { const u = this.UserStore.getUser(o.id); allowU.push(u ? (u.globalName || u.username) : "user " + o.id); }
+        }
+        const last = c.lastMessageId ? snowflakeDate(c.lastMessageId) : null;
+        const isVoice = c.type === 2 || c.type === 13;
+        let inVoice = [];
+        if (isVoice) {
+          try {
+            inVoice = Object.values(this.VoiceStateStore.getVoiceStatesForChannel?.(c.id) ?? {}).map((v) => {
+              const u = this.UserStore.getUser(v.userId);
+              if (!u) return null;
+              const tags = [v.selfStream ? "LIVE" : "", v.selfVideo ? "camera" : "", v.selfDeaf || v.deaf ? "deafened" : v.selfMute || v.mute ? "muted" : ""].filter(Boolean);
+              return (u.globalName || u.username) + (tags.length ? " (" + tags.join(", ") + ")" : "");
+            }).filter(Boolean);
+          } catch {}
+        }
+        let stageTopic = null;
+        try { stageTopic = c.type === 13 ? SIS?.getStageInstanceByChannel?.(c.id)?.topic : null; } catch {}
+        const evs = events.filter((ev) => (ev.channel_id ?? ev.channelId) === c.id && (ev.status === 1 || ev.status === 2));
+        const pin = c.lastPinTimestamp ? new Date(c.lastPinTimestamp) : null;
+        const permRows = ow.map((o) => {
+          const isRole = o.type === 0 || o.type === "role";
+          const who = isRole ? (o.id === gid ? "@everyone" : "@" + (roles[o.id]?.name ?? "deleted role")) : (() => { const u = this.UserStore.getUser(o.id); return u ? (u.globalName || u.username) : "user " + o.id; })();
+          const al = permList(o.allow), de = permList(o.deny);
+          if (!al.length && !de.length) return null;
+          return h("div", { class: "ns-prow" }, h("div", { class: "ns-pwho", style: isRole && roles[o.id]?.color ? `color:${hex(roles[o.id].color)}` : "" }, who),
+            al.length ? h("div", { class: "ns-pal" }, h("span", {}, "Allowed"), al.join(", ")) : null,
+            de.length ? h("div", { class: "ns-pde" }, h("span", {}, "Blocked"), de.join(", ")) : null);
+        }).filter(Boolean);
+        const copy = h("button", { class: "ns-mini", type: "button", onclick: (e) => { navigator.clipboard.writeText(c.id).then(() => { e.target.textContent = "Copied"; setTimeout(() => { e.target.textContent = "Copy ID"; }, 1200); }).catch(() => {}); } }, "Copy ID");
+        const facts = [
+          last ? `Last message ${ago(last)}` : (isVoice ? null : "No messages yet"),
+          pin ? `Last pin ${ago(pin)}` : null,
+          c.rateLimitPerUser ? `Slowmode ${c.rateLimitPerUser}s` : null,
+          c.defaultThreadRateLimitPerUser ? `Thread slowmode ${c.defaultThreadRateLimitPerUser}s` : null,
+          c.defaultAutoArchiveDuration ? `Threads hide after ${c.defaultAutoArchiveDuration >= 1440 ? c.defaultAutoArchiveDuration / 1440 + " day" + (c.defaultAutoArchiveDuration > 1440 ? "s" : "") : c.defaultAutoArchiveDuration / 60 + " h"}` : null,
+          isVoice && c.userLimit ? `Limit ${c.userLimit} people` : null,
+          isVoice && c.bitrate ? `${Math.round(c.bitrate / 1000)} kbps` : null,
+          isVoice ? `Region ${c.rtcRegion || "automatic"}` : null,
+          isVoice && c.videoQualityMode === 2 ? "720p video" : null,
+          `Created ${fmtDate(snowflakeDate(c.id))}`
+        ].filter(Boolean);
+        out.append(h("div", { class: "ns-hcard" },
+          h("div", { class: "ns-htop" },
+            h("span", { class: "ns-hname" }, (isVoice ? "🔊 " : "#") + c.name),
+            h("span", { class: "ns-tag" }, CHANNEL_TYPES[c.type] ?? `Type ${c.type}`),
+            c.nsfw ? h("span", { class: "ns-tag ns-tag-red" }, "NSFW") : null,
+            h("span", { style: "flex:1" }), copy),
+          parent ? h("div", { class: "ns-hsub" }, "in ", h("b", {}, parent.name), synced ? h("span", { class: "ns-muted" }, " · same permissions as the category") : own.length ? null : h("span", { class: "ns-muted" }, " · uses the category's permissions")) : null,
+          c.topic ? h("div", { class: "ns-htopic" }, c.topic) : null,
+          h("div", { class: "ns-hrow" }, h("span", { class: "ns-hlbl" }, "Who can see it"),
+            h("div", { class: "ns-chips" },
+              ...allowR.map(([n, col]) => chip(n, col)),
+              ...allowU.map((n) => chip(n, null, "Given access directly")),
+              ...(admins.length ? [chip(admins.length === 1 ? admins[0].name + " (admin)" : admins.length + " admin roles", "#f0b232", admins.map((r) => "@" + r.name).join(", "))] : []),
+              ...(!allowR.length && !allowU.length ? [h("span", { class: "ns-muted" }, everyoneDenied ? "Nobody is given access here directly. Only admins, or roles with access set on the whole server." : "Set by server-wide role permissions, not on this channel.")] : []))),
+          denyR.length ? h("div", { class: "ns-hrow" }, h("span", { class: "ns-hlbl" }, "Blocked for"), h("div", { class: "ns-chips" }, ...denyR.map(([n, col]) => chip(n, col)))) : null,
+          inVoice.length ? h("div", { class: "ns-hrow" }, h("span", { class: "ns-hlbl" }, "In it now"), h("div", { class: "ns-chips" }, ...inVoice.map((n) => chip(n, "#23a55a")))) : null,
+          stageTopic ? h("div", { class: "ns-hrow" }, h("span", { class: "ns-hlbl" }, "Stage topic"), h("div", { class: "ns-chips" }, chip(stageTopic, "#23a55a"))) : null,
+          evs.length ? h("div", { class: "ns-hrow" }, h("span", { class: "ns-hlbl" }, "Events"), h("div", { class: "ns-chips" }, ...evs.map((ev) => chip(ev.name + " \u00b7 " + (ev.status === 2 ? "happening now" : fmtDate(new Date(ev.scheduled_start_time ?? ev.scheduledStartTime))), ev.status === 2 ? "#23a55a" : "#5865f2")))) : null,
+          Array.isArray(c.availableTags) && c.availableTags.length ? h("div", { class: "ns-hrow" }, h("span", { class: "ns-hlbl" }, "Forum tags"), h("div", { class: "ns-chips" }, ...c.availableTags.slice(0, 12).map((t) => chip(t.name)))) : null,
+          h("div", { class: "ns-hfacts" }, facts.join("  \u00b7  ")),
+          permRows.length ? h("details", { class: "ns-perms" }, h("summary", {}, "Permission details (" + permRows.length + ")" + (own.length ? "" : " from the category")), ...permRows) : null
+        ));
       }
-      if (!hidden.length) out.append(h("div", { class: "ns-muted" }, "You can see every channel in this server."));
+      if (guild && guild.ownerId) {
+        const o = this.UserStore.getUser(guild.ownerId);
+        out.append(h("div", { class: "ns-muted", style: "margin-top:6px" }, "The server owner" + (o ? ` (${o.globalName || o.username})` : "") + " can always see every channel."));
+      }
     };
 
-    sel.addEventListener("change", render);
-    wrap.append(sel, out);
+    drawBtn();
+    wrap.append(h("div", { class: "ns-gpick" }, btn, menu), out);
     render();
     return wrap;
   }
@@ -1961,119 +2081,6 @@ module.exports = class NitroShield {
     }
     if (!any) wrap.append(h("div", { class: "ns-muted" }, "Your client doesn't know about anyone in a voice channel right now. (Very large servers may not report everyone.)"));
     return wrap;
-  }
-
-  tabInfo() {
-    const wrap = h("div");
-    const chId = this.SelectedChannelStore.getChannelId();
-    const ch = chId ? this.ChannelStore.getChannel(chId) : null;
-    const gId = this.SelectedGuildStore.getGuildId();
-    const g = gId ? this.GuildStore.getGuild(gId) : null;
-    const me = this.UserStore.getCurrentUser();
-
-    const kv = (k, v) => h("div", {}, h("span", { class: "ns-muted" }, `${k}: `), v == null ? "—" : v);
-
-    wrap.append(
-      h("div", { class: "ns-card" },
-        h("div", { class: "ns-strong" }, "Current location"),
-        kv("Server", g ? `${g.name} (${g.id})` : "Direct messages"),
-        kv("Channel", ch ? `${ch.name ? "#" + ch.name : "DM"} (${ch.id})` : null),
-        kv("Channel created", ch ? fmtDate(snowflakeDate(ch.id)) : null),
-        kv("Server created", g ? fmtDate(snowflakeDate(g.id)) : null),
-        kv("Your user ID", me?.id)
-      )
-    );
-
-    const userIn = h("input", { class: "ns-input", placeholder: "User ID", style: "width:260px" });
-    const userOut = h("div", { style: "margin-top:8px" });
-    const doUser = async () => {
-      const id = userIn.value.trim();
-      if (!/^\d{15,22}$/.test(id)) { userOut.replaceChildren("Enter a valid user ID."); return; }
-      userOut.replaceChildren("Looking up…");
-      try { userOut.replaceChildren(await this.userCard(id)); }
-      catch (err) { userOut.replaceChildren(`Lookup failed: ${err.message}`); }
-    };
-    wrap.append(
-      h("div", { class: "ns-card" },
-        h("div", { class: "ns-strong" }, "User lookup"),
-        h("div", { class: "ns-row" }, userIn,
-          h("button", { class: "ns-btn", onclick: doUser }, "Look up"),
-          h("button", { class: "ns-btn", onclick: () => { userIn.value = me?.id ?? ""; doUser(); } }, "Me")),
-        userOut
-      )
-    );
-
-    const msgIn = h("input", { class: "ns-input", placeholder: "Message ID (in the current channel)", style: "width:320px" });
-    const msgOut = h("div", { style: "margin-top:8px" });
-    const doMsg = () => {
-      const id = msgIn.value.trim();
-      const m = chId && id ? this.MessageStore.getMessage(chId, id) : null;
-      if (!m) { msgOut.replaceChildren("That message isn't loaded in the current channel."); return; }
-      let json;
-      try { json = JSON.stringify(m, (k, v) => (typeof v === "bigint" ? v.toString() : v), 2); }
-      catch (err) { json = `Couldn't serialize message: ${err.message}`; }
-      msgOut.replaceChildren(
-        h("button", { class: "ns-btn", onclick: () => this.copy(json) }, "Copy JSON"),
-        h("pre", { class: "ns-pre ns-code" }, json)
-      );
-    };
-    wrap.append(
-      h("div", { class: "ns-card" },
-        h("div", { class: "ns-strong" }, "Raw message viewer"),
-        h("div", { class: "ns-row" }, msgIn, h("button", { class: "ns-btn", onclick: doMsg }, "Show")),
-        msgOut
-      )
-    );
-    return wrap;
-  }
-
-  async userCard(id) {
-    let user = this.UserStore.getUser(id);
-    if (!user && this.UserFetch?.getUser) {
-      try { user = await this.UserFetch.getUser(id); } catch {}
-    }
-    if (!user) return h("div", { class: "ns-muted" }, "Discord has no data for that ID.");
-
-    try { await this.ProfileFetch?.fetchProfile?.(id, { withMutualGuilds: true }); } catch {}
-    const profile = this.UserProfileStore?.getUserProfile?.(id);
-
-    const avatar = user.avatar;
-    const banner = user.banner ?? profile?.banner;
-    const avatarFull = avatar ? `https://cdn.discordapp.com/avatars/${id}/${avatar}.${imgExt(avatar)}?size=4096` : null;
-    const avatarSmall = avatar ? `https://cdn.discordapp.com/avatars/${id}/${avatar}.png?size=128` : null;
-    const bannerFull = banner ? `https://cdn.discordapp.com/banners/${id}/${banner}.${imgExt(banner)}?size=4096` : null;
-
-    const flagBits = Number(user.publicFlags ?? user.public_flags ?? 0);
-    const badges = USER_FLAGS.filter(([bit]) => (flagBits & bit) !== 0).map(([, n]) => n);
-
-    const mutual = [];
-    for (const g of Object.values(this.GuildStore.getGuilds?.() ?? {})) {
-      const m = this.GuildMemberStore.getMember?.(g.id, id);
-      if (!m) continue;
-      const roles = this.GuildStore.getRoles?.(g.id) ?? {};
-      const roleNames = (m.roles || []).map((r) => roles[r]?.name).filter(Boolean);
-      mutual.push(
-        `${g.name}${m.nick ? ` · nick “${m.nick}”` : ""}${m.joinedAt ? ` · joined ${new Date(m.joinedAt).toLocaleDateString()}` : ""}${roleNames.length ? ` · roles: ${roleNames.join(", ")}` : ""}`
-      );
-    }
-
-    const kv = (k, v) => h("div", {}, h("span", { class: "ns-muted" }, `${k}: `), v == null ? "—" : v);
-
-    return h("div", {},
-      h("div", { class: "ns-row" },
-        avatarSmall ? h("img", { src: avatarSmall, style: "width:64px;height:64px;border-radius:50%" }) : null,
-        h("div", {},
-          h("div", { class: "ns-strong" }, user.globalName || user.username, user.bot ? h("span", { class: "ns-tag" }, "BOT") : null),
-          h("div", { class: "ns-muted" }, `@${user.username} · ${id}`)
-        )
-      ),
-      kv("Account created", fmtDate(snowflakeDate(id))),
-      kv("Public badges", badges.length ? badges.join(", ") : "none"),
-      kv("Full-size avatar", avatarFull ? h("a", { href: avatarFull, target: "_blank", rel: "noreferrer noopener" }, "open") : "default avatar"),
-      kv("Banner", bannerFull ? h("a", { href: bannerFull, target: "_blank", rel: "noreferrer noopener" }, "open") : "none / not available"),
-      h("div", { class: "ns-muted", style: "margin-top:6px" }, `Servers you share (${mutual.length}, from your client's cache)`),
-      ...mutual.map((m) => h("div", { class: "ns-pre" }, m))
-    );
   }
 
   copy(text) {
@@ -2237,6 +2244,64 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
 .ns-tag{margin-left:8px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.1);font-size:11px;font-weight:500;}
 .ns-input{background:var(--ns-bg2);color:var(--ns-text);border:1px solid var(--ns-border);border-radius:6px;padding:6px 10px;}
 .ns-panel a{color:var(--text-link,#00a8fc);}
+.ns-panel{--ns-bg:#0b0b0d;--ns-bg2:#131316;--ns-text:#e4e4e7;--ns-muted:#8b8b94;--ns-head:#fff;--ns-border:#1f1f24;border:1px solid #1f1f24;border-radius:16px;box-shadow:0 30px 90px rgba(0,0,0,.75);font-family:"gg sans","Segoe UI",system-ui,sans-serif;}
+.ns-panel .ns-head{padding:12px 14px;border-bottom:1px solid #1c1c21;}
+.ns-panel .ns-tab,.ns-panel .ns-btn{background:#151518;border:1px solid #232328;border-radius:9px;color:#a1a1aa;font-weight:600;padding:6px 13px;}
+.ns-panel .ns-tab:hover,.ns-panel .ns-btn:hover{filter:none;color:#fff;background:#1c1c21;}
+.ns-panel .ns-tab[data-active="1"]{background:#fff;color:#000;border-color:#fff;}
+.ns-panel .ns-card{background:#121215;border:1px solid #1f1f24;border-radius:12px;}
+.ns-panel .ns-input{background:#151518;border:1px solid #232328;border-radius:9px;color:#e4e4e7;}
+.ns-panel .ns-body::-webkit-scrollbar,.ns-glist::-webkit-scrollbar{width:10px}
+.ns-panel .ns-body::-webkit-scrollbar-thumb,.ns-glist::-webkit-scrollbar-thumb{background:#2a2a30;border-radius:10px;border:3px solid #0b0b0d}
+.ns-gpick{position:relative;margin-bottom:12px;}
+.ns-gsel{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:#131316;border:1px solid #232328;cursor:pointer;color:#fff;font-weight:600;}
+.ns-gsel:hover{border-color:#34343c;}
+.ns-gi{width:28px;height:28px;border-radius:9px;flex:none;object-fit:cover;background:#1f1f24;}
+.ns-gi-txt{display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#d4d4d8;}
+.ns-gname{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ns-gcount{font-size:11.5px;font-weight:700;color:#d4d4d8;background:#232328;border-radius:99px;padding:2px 8px;flex:none;}
+.ns-chev{width:8px;height:8px;border-right:2px solid #8b8b94;border-bottom:2px solid #8b8b94;transform:rotate(45deg) translateY(-3px);flex:none;margin:0 4px;}
+.ns-gmenu{display:none;position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:5;background:#0f0f12;border:1px solid #26262c;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.7);padding:8px;}
+.ns-gmenu.on{display:block;animation:ns-gm-in .12s ease-out;}
+@keyframes ns-gm-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.ns-gsearch{box-sizing:border-box;width:100%;background:#151518;border:1px solid #26262c;border-radius:10px;padding:9px 12px;color:#fff;font:inherit;outline:none;}
+.ns-gsearch:focus{border-color:#fff;}
+.ns-gonly{display:flex;align-items:center;gap:8px;color:#a1a1aa;font-size:12.5px;padding:8px 4px 6px;cursor:pointer;}
+.ns-gonly input{accent-color:#fff;}
+.ns-glist{max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:2px;}
+.ns-gitem{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:9px;cursor:pointer;color:#d4d4d8;font-weight:500;}
+.ns-gitem:hover{background:#1a1a1f;color:#fff;}
+.ns-gitem.on{background:#232328;color:#fff;}
+.ns-hid-sum{color:#d4d4d8;margin:2px 2px 12px;font-size:13.5px;}
+.ns-hid-sum b{color:#fff;}
+.ns-empty{padding:30px;text-align:center;color:#8b8b94;}
+.ns-hcard{background:#121215;border:1px solid #1f1f24;border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;flex-direction:column;gap:7px;}
+.ns-htop{display:flex;align-items:center;gap:6px;}
+.ns-hname{color:#fff;font-weight:700;font-size:15px;}
+.ns-panel .ns-tag{margin-left:2px;background:#232328;color:#d4d4d8;border-radius:6px;padding:2px 7px;font-weight:600;}
+.ns-tag-red{background:rgba(242,63,67,.18) !important;color:#ff8a8c !important;}
+.ns-mini{all:unset;cursor:pointer;font-size:12px;font-weight:600;color:#a1a1aa;padding:4px 9px;border-radius:7px;background:#18181c;border:1px solid #26262c;}
+.ns-mini:hover{color:#fff;border-color:#3a3a42;}
+.ns-hsub{color:#a1a1aa;font-size:12.5px;}
+.ns-hsub b{color:#e4e4e7;font-weight:600;}
+.ns-htopic{color:#c4c4cc;font-size:13px;background:#0e0e11;border-radius:9px;padding:7px 10px;white-space:pre-wrap;word-break:break-word;}
+.ns-hrow{display:flex;gap:10px;align-items:flex-start;}
+.ns-hlbl{flex:none;width:104px;color:#71717a;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding-top:5px;}
+.ns-chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+.ns-chip{display:inline-flex;align-items:center;gap:6px;background:#18181c;border:1px solid #26262c;border-radius:99px;padding:3px 10px;font-size:12.5px;color:#e4e4e7;font-weight:500;}
+.ns-dot{width:8px;height:8px;border-radius:50%;background:var(--c,#8b8b94);flex:none;}
+.ns-hfacts{color:#71717a;font-size:12px;}
+.ns-perms{border-top:1px solid #1c1c21;padding-top:7px;}
+.ns-perms summary{cursor:pointer;color:#a1a1aa;font-size:12.5px;font-weight:600;list-style:none;user-select:none;}
+.ns-perms summary::-webkit-details-marker{display:none;}
+.ns-perms summary::before{content:"";display:inline-block;width:6px;height:6px;border-right:2px solid #8b8b94;border-bottom:2px solid #8b8b94;transform:rotate(-45deg);margin:0 9px 1px 2px;transition:transform .12s;}
+.ns-perms[open] summary::before{transform:rotate(45deg);}
+.ns-perms summary:hover{color:#fff;}
+.ns-prow{margin-top:8px;padding:8px 10px;border-radius:9px;background:#0e0e11;display:flex;flex-direction:column;gap:3px;font-size:12.5px;}
+.ns-pwho{font-weight:700;color:#e4e4e7;}
+.ns-pal,.ns-pde{color:#c4c4cc;line-height:1.45;}
+.ns-pal span,.ns-pde span{display:inline-block;width:62px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;}
+.ns-pal span{color:#3ddc84;}.ns-pde span{color:#ff6b70;}
 `;
 
     BdApi.DOM.removeStyle(NAME);
@@ -2978,7 +3043,7 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
           ]
         },
         {
-          type: "category", id: "inspector", name: "Inspector", collapsible: true, shown: true,
+          type: "category", id: "inspector", name: "Message logger", collapsible: true, shown: true,
           settings: [
             { type: "switch", id: "logDeleted", name: "Keep deleted messages", note: "Deleted messages you had loaded stay visible (marked red) and are saved to the log.", value: this.s.logDeleted },
             { type: "switch", id: "logEdits", name: "Log message edits", value: this.s.logEdits },
