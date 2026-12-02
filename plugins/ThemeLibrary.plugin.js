@@ -17,6 +17,7 @@ const SB_URL = "https://yasevwbhkmmdckbpyhvc.supabase.co";
 const SB_KEY = "sb_publishable_iuxRJgBsw-KZOrTJUtgvWA_O-S7u-ix";
 const COLS = "id,owner,name,description,tags,preview_url,source_url,author_name,version,downloads,likes,hidden,created_at,updated_at";
 const CATBOX = /^https:\/\/files\.catbox\.moe\/[a-z0-9]{6}\.(png|jpe?g|gif|webp)$/i;
+const SBIMG = /^https:\/\/yasevwbhkmmdckbpyhvc\.supabase\.co\/storage\/v1\/object\/public\/previews\/[0-9a-f-]{36}\/[a-z0-9]{6,20}\.(png|jpe?g|gif|webp)$/i;
 const GH = /^https:\/\/(github\.com|gist\.github\.com|raw\.githubusercontent\.com)\//i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sbErr = (d, st) => {
@@ -1260,6 +1261,25 @@ module.exports = class ThemeLibrary {
   async comUpload(file) {
     if (!/^image\/(png|jpe?g|gif|webp)$/i.test(file.type)) throw new Error("Use a PNG, JPG, GIF or WEBP.");
     if (file.size > 20 * 1024 * 1024) throw new Error("Image is over 20 MB.");
+    let first = null;
+    if (file.size <= 5 * 1024 * 1024) {
+      try { return await this.sbUpload(file); } catch (e) { first = e; }
+    }
+    try { return await this.catboxUpload(file); } catch (e) { throw first || e; }
+  }
+  async sbUpload(file) {
+    const tok = await this.sbToken(false);
+    const uid = (this.sbSession() || {}).uid;
+    if (!uid) throw new Error("Upload failed: not signed in");
+    const ext = { "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/gif": "gif", "image/webp": "webp" }[file.type.toLowerCase()];
+    const key = `${uid}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const r = await fetch(`${SB_URL}/storage/v1/object/previews/${key}`, { method: "POST", headers: { apikey: SB_KEY, Authorization: "Bearer " + tok, "Content-Type": file.type, "x-upsert": "false" }, body: file });
+    if (!r.ok) { const t = await r.text().catch(() => ""); throw new Error("Upload failed: " + (t.slice(0, 80) || r.status)); }
+    const u = `${SB_URL}/storage/v1/object/public/previews/${key}`;
+    if (!SBIMG.test(u)) throw new Error("Upload failed: bad link");
+    return u;
+  }
+  async catboxUpload(file) {
     const fd = new FormData();
     fd.append("reqtype", "fileupload");
     fd.append("fileToUpload", file);
