@@ -228,7 +228,7 @@ module.exports = class Translator {
     BdApi.DOM.addStyle(NAME, CSS);
     this.observer = new MutationObserver((muts) => {
       if (!this.s.enabled) return;
-      for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) this.scan(n);
+      for (const m of muts) if (!m.target.isContentEditable) for (const n of m.addedNodes) if (n.nodeType === 1) this.scan(n);
     });
     this.observer.observe(document.body, { childList: true, subtree: true });
     this.patchSend();

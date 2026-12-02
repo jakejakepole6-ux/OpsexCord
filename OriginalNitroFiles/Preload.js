@@ -11,7 +11,42 @@ ipcRenderer.on("opsec:trim", trim);
 let panicHandler = null;
 ipcRenderer.on("opsec:panic", () => { try { panicHandler && panicHandler(); } catch {} });
 
+const showUpdate = (info) => {
+  if (!info || typeof info !== "object") return;
+  const make = () => {
+    if (!document.body) return setTimeout(make, 1000);
+    document.getElementById("opx-update")?.remove();
+    if (!document.getElementById("opx-update-css")) {
+      const st = document.createElement("style");
+      st.id = "opx-update-css";
+      st.textContent = "#opx-update{position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:100000;display:flex;align-items:center;gap:14px;max-width:min(620px,calc(100vw - 40px));padding:12px 14px 12px 16px;border-radius:12px;background:rgba(18,19,24,.94);border:1px solid rgba(255,255,255,.1);box-shadow:0 14px 40px rgba(0,0,0,.45);color:#f2f3f5;font:13px/1.35 'gg sans','Segoe UI',system-ui,sans-serif;animation:opx-up-in .25s ease-out}" +
+        "@keyframes opx-up-in{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}" +
+        "#opx-update .dot{flex:none;width:10px;height:10px;border-radius:50%;background:#3ba55c;box-shadow:0 0 10px #3ba55c}" +
+        "#opx-update .txt{flex:1;min-width:0}#opx-update b{display:block;font-size:14px}#opx-update span{display:block;color:#b5bac1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+        "#opx-update button{flex:none;border:0;border-radius:8px;padding:7px 12px;font:600 13px 'gg sans','Segoe UI',sans-serif;cursor:pointer;color:#fff;background:#5865f2}" +
+        "#opx-update button.alt{background:rgba(255,255,255,.08);color:#dbdee1}#opx-update button:hover{filter:brightness(1.12)}";
+      document.head.append(st);
+    }
+    const box = document.createElement("div");
+    box.id = "opx-update";
+    const dot = document.createElement("div"); dot.className = "dot";
+    const txt = document.createElement("div"); txt.className = "txt";
+    const b = document.createElement("b"); b.textContent = String(info.title || "OpsexCord update available");
+    const sp = document.createElement("span"); sp.textContent = String(info.detail || "") + (info.current ? `  \u00b7  you have v${info.current}` : "");
+    txt.append(b, sp);
+    const view = document.createElement("button"); view.textContent = "View update";
+    view.addEventListener("click", () => { ipcRenderer.send("upd:open"); });
+    const close = document.createElement("button"); close.className = "alt"; close.textContent = "Dismiss";
+    close.addEventListener("click", () => { ipcRenderer.send("upd:dismiss", String(info.id || "")); box.remove(); });
+    box.append(dot, txt, view, close);
+    document.body.append(box);
+  };
+  make();
+};
+ipcRenderer.on("opsec:update", (e, info) => showUpdate(info));
+
 contextBridge.exposeInMainWorld("OPSEC", {
+  updates: { check: () => ipcRenderer.invoke("upd:check") },
   setConfig: (cfg) => ipcRenderer.invoke("opsec:config", cfg),
   setState: (state) => ipcRenderer.send("opsec:state", state),
   getMemory: () => ipcRenderer.invoke("opsec:memory"),
@@ -19,6 +54,7 @@ contextBridge.exposeInMainWorld("OPSEC", {
   panic: () => ipcRenderer.send("opsec:panic"),
   reload: () => ipcRenderer.send("opsec:reload"),
   lockIcons: () => ipcRenderer.invoke("opsec:lockicons"),
+  logo: () => ipcRenderer.invoke("opsec:logo"),
   onPanic: (cb) => { panicHandler = typeof cb === "function" ? cb : null; },
   music: {
     call: (name, args) => ipcRenderer.invoke("music:call", name, args),

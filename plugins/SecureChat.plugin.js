@@ -76,7 +76,7 @@ const CSS = `
 
 const ownNode = (n) => { const c = typeof n.className === "string" ? n.className : ""; return /(^|\s)(opx-|ns-)/.test(c) || /^(opx-|ns-)/.test(n.id || ""); };
 const touched = (recs, sel) => {
-  for (const r of recs) for (const n of r.addedNodes) {
+  for (const r of recs) for (const n of (r.target.isContentEditable ? [] : r.addedNodes)) {
     if (n.nodeType !== 1 || ownNode(n)) continue;
     if (n.matches(sel) || n.querySelector(sel) || n.closest(sel)) return true;
   }

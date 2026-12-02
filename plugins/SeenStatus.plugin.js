@@ -226,7 +226,8 @@ module.exports = class SeenStatus {
     this.ev = (e) => { try { this.onEvent(e); } catch (err) { console.error(NAME, err); } };
     this.events = ["MESSAGE_CREATE", "TYPING_START", "MESSAGE_REACTION_ADD", "MESSAGE_DELETE", "CHANNEL_SELECT", "LOAD_MESSAGES_SUCCESS"];
     for (const t of this.events) this.Dispatcher.subscribe(t, this.ev);
-    this.obs = new MutationObserver(() => {
+    this.obs = new MutationObserver((muts) => {
+      if (muts.every((m) => m.target.isContentEditable)) return;
       const ch = this.SelectedChannelStore.getChannelId();
       const st = ch && this.state[ch];
       if (!st) return;

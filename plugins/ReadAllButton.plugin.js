@@ -25,7 +25,7 @@ module.exports = class ReadAllButton {
     this.ChannelStore = W.getStore("ChannelStore");
     this.Dispatcher = W.getByKeys("dispatch", "subscribe", "unsubscribe");
     BdApi.DOM.addStyle(NAME, CSS);
-    this.mo = new MutationObserver(() => { if (!this.t) this.t = setTimeout(() => { this.t = 0; this.place(); }, 250); });
+    this.mo = new MutationObserver((muts) => { if (muts.every((m) => m.target.isContentEditable)) return; if (!this.t) this.t = setTimeout(() => { this.t = 0; this.place(); }, 250); });
     this.mo.observe(document.body, { childList: true, subtree: true });
     this.place();
   }

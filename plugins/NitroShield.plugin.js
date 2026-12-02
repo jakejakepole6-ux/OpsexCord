@@ -148,6 +148,7 @@ const DEFAULTS = {
   readGlow: true,
   readGlowAmt: 30,
   badgesEnabled: true,
+  opsexBadge: true,
   badgePresets: { nitro: true },
   badges: "",
 
@@ -188,6 +189,7 @@ const DEFAULTS = {
 };
 
 const BADGE_CDN = "https://cdn.discordapp.com/badge-icons/";
+const OPX_LOGO = "data:image/png;base64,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";
 const PRESET_BADGES = [
   { key: "staff", name: "Discord Staff", hash: "5e74e9b61934fc1f67c65515d1f7e60d" },
   { key: "partner", name: "Partnered Server Owner", hash: "3f9748e53446a137a052f3454e2de41e" },
@@ -629,9 +631,16 @@ class SharpBackground {
 
 const ownNode = (n) => { const c = typeof n.className === "string" ? n.className : ""; return /(^|\s)(opx-|ns-)/.test(c) || /^(opx-|ns-)/.test(n.id || ""); };
 const touched = (recs, sel) => {
-  for (const r of recs) for (const n of r.addedNodes) {
-    if (n.nodeType !== 1 || ownNode(n)) continue;
-    if (n.matches(sel) || n.querySelector(sel) || n.closest(sel)) return true;
+  const seen = new Set();
+  for (const r of recs) {
+    if (!r.addedNodes.length || r.target.isContentEditable) continue;
+    let any = false;
+    for (const n of r.addedNodes) {
+      if (n.nodeType !== 1 || ownNode(n)) continue;
+      any = true;
+      if (n.matches(sel) || (n.firstElementChild && n.querySelector(sel))) return true;
+    }
+    if (any && !seen.has(r.target)) { seen.add(r.target); if (r.target.nodeType === 1 && r.target.closest(sel)) return true; }
   }
   return false;
 };
@@ -717,6 +726,7 @@ module.exports = class NitroShield {
     run("deletedMessages", () => { for (const e of this.log) if (e.type === "delete" && e.raw) this.deletedIds.add(e.id); this.scheduleDeletedCss(); });
     run("patchProfileBadges", () => this.patchProfileBadges());
     run("startBadgeObserver", () => this.startBadgeObserver());
+    run("opsexBadges", () => this.startOpsexBadges());
     run("startTagObserver", () => this.startTagObserver());
     run("startHoverCheck", () => this.startHoverCheck());
     run("addHotkeys", () => this.addHotkeys());
@@ -779,6 +789,11 @@ module.exports = class NitroShield {
     Object.values(this.timers).forEach(clearTimeout);
     this.timers = {};
     this.removeBadges();
+    clearTimeout(this.opxT); clearTimeout(this.opxQ); this.opxQ = 0;
+    BdApi.DOM.removeStyle(NAME + "-opx");
+    document.removeEventListener("animationiteration", this.opxIter, true);
+    delete document.documentElement.dataset.opxI;
+    document.querySelectorAll("[data-ns-opx]").forEach((n) => n.remove());
   }
 
   async memoryReport(m) {
@@ -872,7 +887,7 @@ module.exports = class NitroShield {
     const PANELS = "#gif-picker-tab-panel,#emoji-picker-tab-panel,#sticker-picker-tab-panel,#soundboard-picker-tab-panel";
     const fix = () => {
       this.pickRaf = 0;
-      const tab = document.querySelector(PANELS);
+      const tab = panel();
       if (!tab) return;
       let pick = tab;
       while (pick.parentElement && pick.parentElement !== document.body && pick.parentElement.getBoundingClientRect().width < 760) pick = pick.parentElement;
@@ -896,8 +911,11 @@ module.exports = class NitroShield {
         }
       }
     };
-    this.pickObs = new MutationObserver(() => {
-      if (!this.pickRaf && document.querySelector(PANELS)) this.pickRaf = requestAnimationFrame(fix);
+    const IDS = PANELS.split(",").map((x) => x.slice(1));
+    const panel = () => { for (const id of IDS) { const e = document.getElementById(id); if (e) return e; } return null; };
+    this.pickObs = new MutationObserver((muts) => {
+      if (this.pickRaf || muts.every((m) => m.target.isContentEditable)) return;
+      if (panel()) this.pickRaf = requestAnimationFrame(fix);
     });
     this.pickObs.observe(document.body, { childList: true, subtree: true });
   }
@@ -1533,7 +1551,7 @@ module.exports = class NitroShield {
       if (!touched(recs, SEL)) return;
       if (emojiOn) {
         const lis = new Set();
-        for (const r of recs) for (const n of r.addedNodes) {
+        for (const r of recs) for (const n of (r.target.isContentEditable ? [] : r.addedNodes)) {
           if (n.nodeType !== 1) continue;
           const li = n.closest('[id^="chat-messages-"]');
           if (li) lis.add(li);
@@ -2225,7 +2243,10 @@ body.ns-bg-on,body.ns-bg-on .theme-dark:not(.custom-profile-theme),body.ns-bg-on
   --background-base-lowest:transparent !important;--background-base-lower:${tint} !important;--background-base-low:${tint} !important;
   --background-surface-high:${tint} !important;--background-surface-higher:${tint} !important;--background-primary:transparent !important;
   --background-secondary:${tint} !important;--background-secondary-alt:${tint} !important;--background-tertiary:transparent !important;
-  --chat-background-default:transparent !important;--bg-base-primary:transparent !important;--bg-base-secondary:${tint} !important;--bg-base-tertiary:transparent !important;}
+  --chat-background-default:transparent !important;--bg-base-primary:transparent !important;--bg-base-secondary:${tint} !important;--bg-base-tertiary:transparent !important;
+  --chat-background:transparent !important;--channel-background-default:transparent !important;--panel-bg:${tint} !important;--bg-surface-raised:${tint} !important;
+  --background-surface-highest:${tint} !important;--app-frame-background:transparent !important;--channeltextarea-background:${tint} !important;
+  --background-mod-subtle:rgba(255,255,255,.04) !important;--background-mod-muted:rgba(255,255,255,.06) !important;}
 
 body.ns-bg-on [data-ns-clear]{background-color:transparent !important;background-image:none !important;}
 body.ns-bg-on #app-mount *:not([class*="layerContainer"] *),body.ns-bg-on #app-mount *:not([class*="layerContainer"] *)::before,body.ns-bg-on #app-mount *:not([class*="layerContainer"] *)::after{border-color:transparent !important;box-shadow:none !important;}
@@ -2271,6 +2292,7 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
     css += `body.ns-blur [data-ns-mask],body.ns-blur [data-ns-mask] *:not(button):not(button *){color:transparent !important;-webkit-text-fill-color:transparent !important;text-shadow:0 0 13px rgba(255,255,255,.5) !important;user-select:none !important;}\n`;
     css += `body.ns-blur [data-ns-mask] :is(img,canvas,video,svg,[style*="background-image"],[class*="avatar"],[class*="banner"],[class*="wishlist" i]){filter:blur(16px) brightness(.35) !important;}\n`;
     css += `.ns-badge{width:22px;height:22px;margin-left:2px;object-fit:contain;vertical-align:middle;}\n`;
+    css += `.ns-opx-badge,img[src*="/badge-icons/opsexcord"]{animation:ns-opx-spin 4s linear infinite;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}img[src*="/badge-icons/opsexcord"]{content:url("${OPX_LOGO}") !important;object-fit:contain}.ns-opx-badge{margin:0 2px 0 0;cursor:default}@keyframes ns-opx-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.ns-opx-badge,img[src*="/badge-icons/opsexcord"]{animation:none}}\n`;
 
     const blurSel = [
       '[class*="username_"]', '[class*="messageContent_"]', '[class*="avatar_"]',
@@ -2750,10 +2772,9 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
       el.setAttribute("data-ns-clear", "");
       return;
     }
-    const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
-    if (!m) return;
-    const parts = m[1].split(",").map(Number);
-    const alpha = parts.length > 3 ? parts[3] : 1;
+    const parts = this.rgba(cs.backgroundColor);
+    if (!parts) return;
+    const alpha = parts[3];
     if (alpha < (column ? 0.05 : 0.9)) {
       const dark = parts[0] < 60 && parts[1] < 60 && parts[2] < 60;
       if (!dark || alpha < 0.03 || !el.closest('main[class*="chatContent"], [class*="messagesWrapper"], [data-list-id="chat-messages"]')) return;
@@ -2761,6 +2782,28 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
       if (el.querySelector('[role="textbox"]') || el.matches('li[id^="chat-messages-"], [class*="message_"], [class*="messageListItem"]')) return;
     }
     el.setAttribute("data-ns-clear", "");
+  }
+
+  rgba(str) {
+    const cache = this.rgbaCache || (this.rgbaCache = new Map());
+    let v = cache.get(str);
+    if (v !== undefined) return v;
+    const m = /^rgba?\(([^)]+)\)$/.exec(str);
+    if (m) {
+      const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+      v = [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+    } else {
+      const c = this.rgbaCtx || (this.rgbaCtx = document.createElement("canvas").getContext("2d", { willReadFrequently: true }));
+      c.clearRect(0, 0, 1, 1);
+      c.fillStyle = "rgba(0,0,0,0)";
+      c.fillStyle = str;
+      c.fillRect(0, 0, 1, 1);
+      const d = c.getImageData(0, 0, 1, 1).data;
+      v = d[3] ? [Math.round(d[0] * 255 / d[3]), Math.round(d[1] * 255 / d[3]), Math.round(d[2] * 255 / d[3]), d[3] / 255] : [0, 0, 0, 0];
+    }
+    if (cache.size > 500) cache.clear();
+    cache.set(str, v);
+    return v;
   }
 
   clearOpaque() {
@@ -2845,7 +2888,7 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
       }
     };
     this.tagObs = new MutationObserver((recs) => {
-      for (const rec of recs) for (const n of rec.addedNodes) { const el = n.nodeType === 1 ? n : n.parentElement; if (el && !ownNode(el)) pending.add(el); }
+      for (const rec of recs) { if (rec.target.isContentEditable) continue; for (const n of rec.addedNodes) { const el = n.nodeType === 1 ? n : n.parentElement; if (el && !ownNode(el)) pending.add(el); } }
       if (pending.size > 400) { pending.clear(); if (!this.timers.tag) this.timers.tag = setTimeout(run, 400); return; }
       if (!this.timers.tagBatch) this.timers.tagBatch = setTimeout(flush, 150);
       const now = Date.now();
@@ -2891,9 +2934,9 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
   startBadgeObserver() {
     const SEL = '[class*="userPopout"], [class*="userProfile"], [class*="profilePanel"], [class*="profileCard"], [role="dialog"], [class*="badgeList"], [class*="userPanel"]';
     this.observer = new MutationObserver((recs) => {
-      if (this.rafPending || !this.s.badgesEnabled || !touched(recs, SEL)) return;
+      if (this.rafPending || !(this.s.badgesEnabled || this.s.opsexBadge) || !touched(recs, SEL)) return;
       this.rafPending = true;
-      setTimeout(() => requestAnimationFrame(() => { this.rafPending = false; this.injectBadges(); }), 300);
+      setTimeout(() => requestAnimationFrame(() => { this.rafPending = false; this.injectBadges(); this.injectOpsexBadges(); }), 300);
     });
     this.observer.observe(document.body, { childList: true, subtree: true });
   }
@@ -2904,12 +2947,16 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
     this.UPS = UPS;
     this.badgeCache = new WeakMap();
     BdApi.Patcher.after(NAME + "-badges", UPS, "getUserProfile", (_, args, ret) => {
-      if (!ret || !this.s.badgesEnabled) return ret;
+      if (!ret) return ret;
       const me = this.UserStore.getCurrentUser()?.id;
-      if (args[0] !== me) return ret;
+      const uid = args[0];
+      const opx = this.hasOpsex(uid, me);
+      const presets = uid === me && this.s.badgesEnabled;
+      if (!opx && !presets) return ret;
       const hit = this.badgeCache.get(ret);
       if (hit && hit.sig === this.badgeSig) return hit.out;
-      const mine = PRESET_BADGES.filter((b) => this.s.badgePresets?.[b.key]).map((b) => ({ id: "opx_" + b.key, description: b.name, icon: b.hash }));
+      const mine = presets ? PRESET_BADGES.filter((b) => this.s.badgePresets?.[b.key]).map((b) => ({ id: "opx_" + b.key, description: b.name, icon: b.hash })) : [];
+      if (opx) mine.unshift({ id: "opx_opsexcord", description: "OpsexCord", icon: "opsexcord" });
       const real = (ret.badges || []).filter((b) => !String(b.id).startsWith("opx_"));
       const have = new Set(real.map((b) => b.icon));
       const out = Object.assign(Object.create(Object.getPrototypeOf(ret)), ret, { badges: [...real, ...mine.filter((b) => !have.has(b.icon))] });
@@ -2958,6 +3005,113 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
         img.onerror = () => { img.style.display = "none"; console.warn(NAME, "badge picture didn't load:", b.title); };
         c.appendChild(img);
       }
+    });
+  }
+
+  themeLib() {
+    const L = window.NitroLoader;
+    const t = L && L.instances && L.instances.find((i) => i && i.constructor && i.constructor.name === "ThemeLibrary");
+    return t && typeof t.sb === "function" && t.sbOn && t.sbOn() ? t : null;
+  }
+  hasOpsex(uid, me) {
+    if (!this.s.opsexBadge || !this.opxCache || typeof uid !== "string") return false;
+    if (uid === me) return true;
+    const h = this.opxCache.get(uid);
+    if (!h || h.at < Date.now() - 10 * 60 * 1000) { this.lookupOpsex(uid); return !!(h && h.v); }
+    return h.v;
+  }
+  async startOpsexBadges() {
+    this.opxCache = new Map();
+    this.opxWant = new Set();
+    this.opxTries = 0;
+    this.opxLogo = OPX_LOGO;
+    this.opxT = setTimeout(() => this.syncOpsexShare(), 8000);
+    let icons = [];
+    try { icons = window.OPSEC && window.OPSEC.lockIcons ? await window.OPSEC.lockIcons() : []; } catch {}
+    icons = (icons || []).filter((u) => typeof u === "string" && /^data:image\/(png|webp|jpeg|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(u));
+    if (!icons.length) return;
+    this.opxIcons = icons.length;
+    const SEL = 'img[src*="/badge-icons/opsexcord"],img.ns-opx-badge';
+    const scoped = (i) => SEL.split(",").map((x) => `html[data-opx-i="${i}"] ${x}`).join(",");
+    BdApi.DOM.addStyle(NAME + "-opx",
+      `${SEL}{animation:ns-opx-turn 2.4s cubic-bezier(.5,0,.25,1) infinite !important}\n` +
+      `@keyframes ns-opx-turn{0%{transform:rotate(0)}72%,100%{transform:rotate(360deg)}}\n` +
+      icons.map((u, i) => `${scoped(i)}{content:url("${u}") !important}`).join("\n") +
+      `\n@media (prefers-reduced-motion:reduce){${SEL}{animation:none !important}}`);
+    let i = 0, last = 0;
+    document.documentElement.dataset.opxI = "0";
+    document.removeEventListener("animationiteration", this.opxIter, true);
+    this.opxIter = (e) => {
+      if (e.animationName !== "ns-opx-turn") return;
+      const now = performance.now();
+      if (now - last < 1200) return;
+      last = now;
+      i = (i + 1) % icons.length;
+      document.documentElement.dataset.opxI = String(i);
+    };
+    document.addEventListener("animationiteration", this.opxIter, true);
+    this.refreshProfileBadges();
+    document.querySelectorAll("[data-ns-opx]").forEach((n) => n.remove());
+    this.injectOpsexBadges();
+  }
+  async syncOpsexShare() {
+    const tl = this.themeLib(), me = this.UserStore?.getCurrentUser?.()?.id;
+    if (!tl || !me) { if ((this.opxTries = (this.opxTries || 0) + 1) < 6) this.opxT = setTimeout(() => this.syncOpsexShare(), 10000); return; }
+    try {
+      await tl.sb(this.s.opsexBadge ? "rpc/opsex_register" : "rpc/opsex_unregister", { method: "POST", auth: true, body: { d: me } });
+    } catch (e) { console.warn(NAME, "couldn't update OpsexCord badge listing", e); }
+  }
+  profileUserId(el) {
+    for (let n = el, i = 0; n && i < 8; n = n.parentElement, i++) {
+      const k = Object.keys(n).find((x) => x.startsWith("__reactFiber$"));
+      for (let f = k && n[k], j = 0; f && j < 40; f = f.return, j++) {
+        const p = f.memoizedProps;
+        if (!p || typeof p !== "object") continue;
+        const id = p.user?.id || p.userId || p.displayProfile?.userId;
+        if (typeof id === "string" && /^\d{15,21}$/.test(id)) return id;
+      }
+    }
+    return "";
+  }
+  lookupOpsex(id) {
+    if (!this.opxWant || this.opxWant.has(id)) return;
+    this.opxWant.add(id);
+    if (this.opxQ) return;
+    this.opxQ = setTimeout(async () => {
+      this.opxQ = 0;
+      const ids = [...this.opxWant].slice(0, 100);
+      this.opxWant.clear();
+      const tl = this.themeLib();
+      if (!tl) return;
+      try {
+        const rows = await tl.sb("rpc/opsex_check", { method: "POST", body: { ids } });
+        const yes = new Set((rows || []).map((r) => (typeof r === "string" ? r : r && (r.opsex_check || r.discord_id))));
+        let changed = false;
+        for (const id of ids) { const was = this.opxCache.get(id); if (!was || was.v !== yes.has(id)) changed = true; this.opxCache.set(id, { v: yes.has(id), at: Date.now() }); }
+        if (changed) this.refreshProfileBadges();
+        this.injectOpsexBadges();
+      } catch { for (const id of ids) this.opxCache.set(id, { v: false, at: Date.now() - 9 * 60 * 1000 }); }
+    }, 150);
+  }
+  injectOpsexBadges() {
+    if (this.profileBadgesOk || !this.s.opsexBadge || !this.opxLogo || !this.opxCache) return;
+    const fresh = Date.now() - 10 * 60 * 1000;
+    document.querySelectorAll('[aria-label="User Badges"], [class*="profileBadges"], [class*="badgeList"], [class*="badges_"][role="group"]').forEach((c) => {
+      if (c.querySelector("[data-ns-opx]")) return;
+      const id = this.profileUserId(c);
+      if (!id) return;
+      const me = this.UserStore?.getCurrentUser?.()?.id;
+      const hit = id === me ? { v: true, at: Date.now() } : this.opxCache.get(id);
+      if (!hit || hit.at < fresh) return this.lookupOpsex(id);
+      if (!hit.v) return;
+      const img = document.createElement("img");
+      img.className = "ns-badge ns-opx-badge";
+      img.src = this.opxLogo;
+      img.alt = "OpsexCord";
+      img.title = "OpsexCord user";
+      img.setAttribute("aria-label", "OpsexCord user");
+      img.setAttribute("data-ns-opx", "1");
+      c.prepend(img);
     });
   }
 
@@ -3038,6 +3192,7 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
             ...PRESET_BADGES.map((b) => ({
               type: "switch", id: `badge_${b.key}`, name: b.name, value: !!this.s.badgePresets?.[b.key]
             })),
+            { type: "switch", id: "opsexBadge", name: "OpsexCord badge", note: "A spinning OpsexCord badge on your profile and on everyone else who uses OpsexCord. Turn off to hide it for you and others.", value: this.s.opsexBadge },
             { type: "text", id: "badges", name: "Extra custom badges", note: "Optional. Format: Name|IconURL. Separate multiple badges with semicolons. Only you see them.", value: this.s.badges }
           ]
         },
@@ -3165,6 +3320,7 @@ body.ns-bg-on :is([class*="callContainer"],[class*="voiceCallWrapper"],[class*="
         this.onPrivacyChange(id);
         if (id === "avatarUrl" || id === "backgroundUrl") this.refreshLocal().then(() => this.applyCss());
         else if (["hideUpsells", "blurMode", "bgFit", "bgSharp", "bgSmooth", "bgSharpen", "panelDark"].includes(id)) this.applyCss();
+        if (id === "opsexBadge") { this.syncOpsexShare(); this.refreshProfileBadges(); document.querySelectorAll("[data-ns-opx]").forEach((n) => n.remove()); this.injectOpsexBadges(); }
         if (id === "badges" || id === "badgesEnabled") {
           this.refreshProfileBadges();
           this.removeBadges();
