@@ -667,15 +667,15 @@ const buildSettingsPanel = ({ settings = [], onChange = () => {} } = {}) => {
     buildSettingsPanel
   };
 
-  const profile = (() => {
+  const Opsex = { newUser: false };
+  try {
     let p = Data.load("OpsexCord", "profile");
     if (!p || typeof p !== "object") {
       p = { newUser: Data.load("NitroShield", "settings") === undefined, since: Date.now() };
       Data.save("OpsexCord", "profile", p);
     }
-    return p;
-  })();
-  const Opsex = { newUser: !!profile.newUser };
+    Opsex.newUser = !!p.newUser;
+  } catch {}
 
   window.BdApi = { __nitro: true, Webpack, Patcher, Data, DOM, UI, Files, Opsex };
 
@@ -882,7 +882,7 @@ const buildSettingsPanel = ({ settings = [], onChange = () => {} } = {}) => {
       const raw = inst.constructor?.displayName || inst.constructor?.name || "Plugin";
       panes.push({ name: PANE_LABELS[raw] || raw, content });
     }
-    const MAIN = ["General", "Ambience", "Theme Library"];
+    const MAIN = ["General", "Ambience", "Theme Library", "Shop", "Updates"];
     if (!panes.some((p) => p.name === "Theme Library")) {
       const why = failed["Theme Library"];
       panes.push({ name: "Theme Library", content: el("div", { class: "nsx-empty", style: "flex:1;white-space:pre-wrap;text-align:left;padding:24px", text: why

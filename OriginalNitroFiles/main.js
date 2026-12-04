@@ -8,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 
 app.setName("OpsexCord");
-app.setAppUserModelId("OpsexCord");
+if (process.platform === "win32") app.setAppUserModelId("OpsexCord");
 
 app.commandLine.appendSwitch("enable-features", "PlatformHEVCDecoderSupport");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion,UserAgentClientHint");
@@ -21,6 +21,16 @@ app.userAgentFallback = CLEAN_UA(app.userAgentFallback);
 const DISCORD_URL = "https://discord.com/app";
 
 const ROOT = path.join(__dirname, "..");
+const IS_MAC = process.platform === "darwin";
+const IS_WIN = process.platform === "win32";
+const ICON = (() => {
+  const png = path.join(ROOT, "icon.png");
+  if (!IS_WIN && fs.existsSync(png)) return png;
+  return path.join(ROOT, "icon.ico");
+})();
+const winChrome = (color, symbolColor, height) => IS_MAC
+  ? { titleBarStyle: "hidden", trafficLightPosition: { x: 12, y: Math.round((height - 14) / 2) } }
+  : { titleBarStyle: "hidden", titleBarOverlay: { color, symbolColor, height } };
 const readFile = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 
 const pluginFiles = () => {
@@ -46,13 +56,15 @@ const DRAG_CSS = `
   div[class*="titleBar"] [role="button"] {
     -webkit-app-region: no-drag;
   }
-`;
+${process.platform === "darwin" ? `
+  div[class*="bar_"][class*="themed"] { padding-left: 76px !important; }
+` : ""}`;
 
 const SHIFT_ICONS_JS = `
 (() => {
   if (window.__nsShiftIcons) return;
   window.__nsShiftIcons = true;
-  const OFFSET = 138;
+  const OFFSET = ${process.platform === "darwin" ? 0 : 138};
   let seen = new WeakSet();
   let lastW = window.innerWidth, timer = null;
   const apply = () => {
@@ -439,8 +451,8 @@ function pickSource(sources, wantAudio) {
       width: 900, height: 640, minWidth: 620, minHeight: 440,
       parent: mainWindow || undefined, modal: !!mainWindow,
       title: "Share your screen", backgroundColor: "#0b0b0d",
-      titleBarStyle: "hidden", titleBarOverlay: { color: "#0b0b0d", symbolColor: "#a1a1aa", height: 34 },
-      icon: path.join(ROOT, "icon.ico"),
+      ...winChrome("#0b0b0d", "#a1a1aa", 34),
+      icon: ICON,
       autoHideMenuBar: true, minimizable: false, maximizable: false,
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false }
     });
@@ -1012,7 +1024,7 @@ function openLockWindow(mode) {
     lockWin = new BrowserWindow({
       ...opts,
       title: "OpsexCord Lock", backgroundColor: "#16171d",
-      icon: path.join(ROOT, "icon.ico"),
+      icon: ICON,
       autoHideMenuBar: true,
       webPreferences: {
         contextIsolation: true, sandbox: true, nodeIntegration: false
@@ -1126,7 +1138,8 @@ function restoreWindow() {
 function ensureTray() {
   if (tray) return;
   try {
-    const img = nativeImage.createFromPath(path.join(ROOT, "icon.ico"));
+    let img = nativeImage.createFromPath(ICON);
+    if (!img.isEmpty() && !IS_WIN) img = img.resize({ width: IS_MAC ? 18 : 22, height: IS_MAC ? 18 : 22 });
     tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img);
     tray.setToolTip("OpsexCord");
     tray.on("click", restoreWindow);
@@ -1276,6 +1289,44 @@ ipcMain.on("opsec:state", (e, st) => {
 ipcMain.handle("opsec:memory", (e) => (fromDiscord(e) ? memoryInfo() : null));
 ipcMain.handle("opsec:lockicons", (e) => (fromDiscord(e) ? Object.values(lockIcons()) : []));
 ipcMain.handle("opsec:logo", (e) => (fromDiscord(e) ? LOGO : ""));
+
+const OAUTH_REDIRECT = "http://127.0.0.1/opx-auth";
+let oauthWin = null;
+ipcMain.handle("opx:oauth", (e, url) => new Promise((resolve) => {
+  if (!fromDiscord(e)) return resolve({ error: "Not allowed." });
+  let u;
+  try { u = new URL(String(url || "")); } catch { return resolve({ error: "Bad sign-in link." }); }
+  if (u.origin !== "https://yasevwbhkmmdckbpyhvc.supabase.co" || u.pathname !== "/auth/v1/authorize") return resolve({ error: "Bad sign-in link." });
+  if (oauthWin && !oauthWin.isDestroyed()) oauthWin.close();
+  const w = oauthWin = new BrowserWindow({
+    width: 520, height: 780, parent: mainWindow || undefined, title: "Sign in with Discord",
+    backgroundColor: "#0b0b0d", icon: ICON, autoHideMenuBar: true, minimizable: false,
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition: "persist:nitroshield" }
+  });
+  w.setMenu(null);
+  let done = false;
+  const timer = setTimeout(() => finish({ error: "Sign-in timed out." }), 5 * 60 * 1000);
+  function finish(r) {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    resolve(r);
+    if (!w.isDestroyed()) w.close();
+  }
+  const check = (ev, target) => {
+    if (!String(target || "").startsWith(OAUTH_REDIRECT)) return;
+    ev.preventDefault();
+    let q;
+    try { q = new URL(target); } catch { return finish({ error: "Sign-in failed." }); }
+    const p = q.searchParams, h = new URLSearchParams(q.hash.replace(/^#/, ""));
+    finish({ code: (p.get("code") || "").slice(0, 200), error: (p.get("error_description") || h.get("error_description") || p.get("error") || "").slice(0, 200) });
+  };
+  w.webContents.on("will-redirect", check);
+  w.webContents.on("will-navigate", check);
+  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  w.on("closed", () => { if (oauthWin === w) oauthWin = null; finish({ error: "Sign-in window closed." }); });
+  w.loadURL(u.href).catch(() => {});
+}));
 ipcMain.on("opsec:panic", (e) => { if (fromDiscord(e)) panic(); });
 ipcMain.on("tl:basecss", async (e, off) => {
   if (!fromDiscord(e) || !mainWindow) return;
@@ -2043,7 +2094,7 @@ function openLinkCheck(raw) {
   const w = (linkWin = new BrowserWindow({
     width: 540, height: 720, minWidth: 420, minHeight: 480, useContentSize: true,
     parent: mainWindow || undefined, title: "OpsexCord Link Check", backgroundColor: "#000000",
-    icon: path.join(ROOT, "icon.ico"), autoHideMenuBar: true, minimizable: false, maximizable: false,
+    icon: ICON, autoHideMenuBar: true, minimizable: false, maximizable: false,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false }
   }));
   w.setMenu(null);
@@ -2092,14 +2143,9 @@ function createWindow() {
     minHeight: 500,
     backgroundColor: "#1e1f22",
     title: "OpsexCord",
-    icon: path.join(ROOT, "icon.ico"),
+    icon: ICON,
     autoHideMenuBar: true,
-    titleBarStyle: "hidden",
-    titleBarOverlay: {
-      color: "#00000000",
-      symbolColor: "#b5bac1",
-      height: 28
-    },
+    ...winChrome("#00000000", "#b5bac1", 28),
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
@@ -2288,7 +2334,7 @@ button{-webkit-app-region:no-drag;margin-top:8px;border:0;border-radius:8px;padd
     if (url === "" || url === "about:blank") {
       return {
         action: "allow",
-        overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: "#1e1f22", icon: path.join(ROOT, "icon.ico") }
+        overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: "#1e1f22", icon: ICON }
       };
     }
     routeExternal(url);

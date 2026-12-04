@@ -46,7 +46,7 @@ const showUpdate = (info) => {
 ipcRenderer.on("opsec:update", (e, info) => showUpdate(info));
 
 contextBridge.exposeInMainWorld("OPSEC", {
-  updates: { check: () => ipcRenderer.invoke("upd:check") },
+  updates: { check: () => ipcRenderer.invoke("upd:check"), mode: () => ipcRenderer.invoke("upd:mode"), scan: () => ipcRenderer.invoke("upd:scan"), apply: () => ipcRenderer.invoke("upd:apply"), restart: () => ipcRenderer.invoke("upd:restart") },
   setConfig: (cfg) => ipcRenderer.invoke("opsec:config", cfg),
   setState: (state) => ipcRenderer.send("opsec:state", state),
   getMemory: () => ipcRenderer.invoke("opsec:memory"),
@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld("OPSEC", {
   reload: () => ipcRenderer.send("opsec:reload"),
   lockIcons: () => ipcRenderer.invoke("opsec:lockicons"),
   logo: () => ipcRenderer.invoke("opsec:logo"),
+  oauth: (url) => ipcRenderer.invoke("opx:oauth", String(url || "")),
   onPanic: (cb) => { panicHandler = typeof cb === "function" ? cb : null; },
   music: {
     call: (name, args) => ipcRenderer.invoke("music:call", name, args),
