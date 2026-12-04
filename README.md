@@ -2,15 +2,12 @@
 
 ## Download
 
-| System | Download |
-|--------|----------|
-| Windows | [OpsexCord-Setup-2.1.0.exe](https://github.com/jakejakepole6-ux/OpsexCord/releases/latest/download/OpsexCord-Setup-2.1.0.exe) |
-| Mac (M1 and newer) | [OpsexCord-2.1.0-mac-arm64.dmg](https://github.com/jakejakepole6-ux/OpsexCord/releases/latest/download/OpsexCord-2.1.0-mac-arm64.dmg) |
-| Mac (Intel) | [OpsexCord-2.1.0-mac-x64.dmg](https://github.com/jakejakepole6-ux/OpsexCord/releases/latest/download/OpsexCord-2.1.0-mac-x64.dmg) |
-| Linux | [OpsexCord-2.1.0-linux-x86_64.AppImage](https://github.com/jakejakepole6-ux/OpsexCord/releases/latest/download/OpsexCord-2.1.0-linux-x86_64.AppImage) |
-| Linux (Debian, Ubuntu) | [OpsexCord-2.1.0-linux-amd64.deb](https://github.com/jakejakepole6-ux/OpsexCord/releases/latest/download/OpsexCord-2.1.0-linux-amd64.deb) |
+**[Download the latest version](https://github.com/jakejakepole6-ux/OpsexCord/releases/latest)**
 
-All files are on the [latest release](https://github.com/jakejakepole6-ux/OpsexCord/releases/latest) page.
+On that page, pick the file for your system under Assets:
+- **Windows:** `OpsexCord-Setup-x.x.x.exe`
+- **Mac:** `mac-arm64.dmg` for M1 and newer, `mac-x64.dmg` for Intel
+- **Linux:** `.AppImage`, or `.deb` for Debian and Ubuntu
 
 The app isn't code-signed, so you may get a warning the first time:
 - **Windows:** click **More info**, then **Run anyway**.
