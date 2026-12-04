@@ -561,6 +561,7 @@ module.exports = class Shop {
     this.running = false;
     this.obs && this.obs.disconnect();
     clearTimeout(this.qT); clearTimeout(this.wT); clearTimeout(this.sT);
+    clearInterval(this.payT); this.payT = null;
     this.stopMusic(true);
     for (const f of this.fx) f.stop();
     this.fx.clear();
@@ -1106,9 +1107,31 @@ module.exports = class Shop {
     return el("span", { class: "ops-price", text: this.money(cost) });
   }
 
-  buy(key) {
-    const it = ITEM.get(key);
-    this.toast("Payments aren't open yet. " + (it ? it.name : "This item") + " will cost " + this.money(this.price(key)) + ".", "info");
+  async buy(key) {
+    if (this.paying) return;
+    this.paying = true;
+    try {
+      if (!this.sess) { await this.signIn(); if (this.owns(key)) return this.renderPane(); }
+      this.toast("Opening checkout\u2026", "info");
+      const d = await this.sbFetch("/functions/v1/opsex-checkout", { method: "POST", auth: true, json: { item: key } });
+      if (!d || !/^https:\/\//.test(String(d.url || ""))) throw new Error("Couldn't start checkout.");
+      window.open(d.url);
+      this.toast("Pay in your browser. The item shows up here once the payment confirms.", "info");
+      this.watchPay(key);
+    } catch (e) { this.toast((e && e.message) || "Couldn't start checkout.", "error"); }
+    finally { this.paying = false; }
+  }
+  watchPay(key) {
+    clearInterval(this.payT);
+    const end = Date.now() + 60 * 60000;
+    this.payT = setInterval(async () => {
+      if (!this.running || !this.sess || Date.now() > end) { clearInterval(this.payT); this.payT = null; return; }
+      await this.loadShop();
+      if (!this.shop.mine.has(key)) return;
+      clearInterval(this.payT); this.payT = null;
+      const it = ITEM.get(key);
+      this.toast((it ? it.name : "Your item") + " is in your Locker.", "success");
+    }, 15000);
   }
 
   userOf(id) {
